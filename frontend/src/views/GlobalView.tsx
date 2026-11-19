@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { GroupedBars, StatusDonut } from '../components/charts';
+import { GroupedBars, StatusDonut, StatusStackedBars } from '../components/charts';
 import { FilterBar } from '../components/FilterBar';
 import { IssueLink } from '../components/IssueLink';
 import { Badge, Card, Kpi, Notice, NotComputable, ProgressBar, Swatch, TableScroll } from '../components/ui';
@@ -23,7 +23,7 @@ function ProjectTabs({ model }: { model: Model }) {
             key={t.label}
             role="tab"
             aria-selected={selected}
-            onClick={() => update({ project: t.key, sprint: null, epic: null })}
+            onClick={() => update({ project: t.key, epic: null })}
             className={`rounded-md px-3 py-1.5 text-sm ${selected ? 'bg-surface-2 font-medium text-ink' : 'text-ink-2 hover:text-ink'}`}
           >
             {t.label}
@@ -34,7 +34,8 @@ function ProjectTabs({ model }: { model: Model }) {
   );
 }
 
-// Columnas "Avance ponderado" y "Épicos sin duración" de "Resumen por proyecto": ocultas, no borradas. Poner en true para mostrarlas.
+// Avance ponderado (tarjeta, fila del gráfico por proyecto y columnas "Avance ponderado" y "Épicos sin duración"
+// de "Resumen por proyecto"): oculto, no borrado. Poner en true para mostrarlo.
 const SHOW_WEIGHTED_COLS = false;
 
 const STATE_BADGE:Record<EpicRow['state'], { label: string; tone: 'neutral' | 'warn' | 'accent' }> = {
@@ -72,8 +73,7 @@ export function GlobalView({ model }: { model: Model }) {
 
       {/* Indicadores principales -------------------------------------------- */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Oculto (no borrado): quitar `hidden` para volver a mostrarlo. */}
-        <div className="hidden">
+        {SHOW_WEIGHTED_COLS && (
         <Card
           title="Avance ponderado por duración"
           subtitle={`Trabajo completado sobre la duración planificada de los épicos de ${scopeLabel}.`}
@@ -97,7 +97,7 @@ export function GlobalView({ model }: { model: Model }) {
                 {w.epicsWithoutDuration.map((e) => e.key).join(', ')}.
               </Notice>
             )}
-            {w.epicsPendingDecomposition.length > 0 && !filters.person && filters.sprint === null && (
+            {w.epicsPendingDecomposition.length > 0 && !filters.person && (
               <Notice>
                 {plural(w.epicsPendingDecomposition.length, 'épico aún no tiene', 'épicos aún no tienen')} historias ni
                 subtareas; su duración cuenta con 0 % de avance:{' '}
@@ -113,16 +113,45 @@ export function GlobalView({ model }: { model: Model }) {
             )}
           </div>
         </Card>
-        </div>
+        )}
 
-        <Card title="Actividades completadas" subtitle="Proporción por cantidad, sin ponderar. No es equivalente al avance ponderado.">
-          <div className="mb-3 text-5xl font-semibold text-ink">
-            {o.completedPct === null ? <NotComputable reason="No hay actividades en la selección." /> : fmtPct(o.completedPct)}
+        <Card
+          title="Actividades completadas"
+          subtitle={SHOW_WEIGHTED_COLS ? 'Proporción por cantidad, sin ponderar. No es equivalente al avance ponderado.' : 'Proporción de actividades en estado final.'}
+          className={SHOW_WEIGHTED_COLS ? undefined : 'lg:col-span-2'}
+        >
+          <div className={SHOW_WEIGHTED_COLS || projects.length < 2 ? '' : 'grid grid-cols-1 gap-6 md:grid-cols-2 md:items-center'}>
+            <div>
+              <div className="mb-3 text-5xl font-semibold text-ink">
+                {o.completedPct === null ? <NotComputable reason="No hay actividades en la selección." /> : fmtPct(o.completedPct)}
+              </div>
+              <ProgressBar value={o.completedPct} label="Actividades completadas" color="var(--cat-completada)" />
+              <p className="mt-3 text-xs text-ink-2">
+                {fmtInt(o.completed)} de {fmtInt(o.total)} actividades en estado final (Hecho/Listo/Finalizada).
+              </p>
+            </div>
+            {!SHOW_WEIGHTED_COLS && projects.length > 1 && (
+              <ul className="space-y-4">
+                {projects.map((p) => (
+                  <li key={p.key}>
+                    <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2 text-ink">
+                        <Swatch color={projectColor(p.key)} />
+                        {p.label}
+                      </span>
+                      <span>
+                        <span className="text-lg font-semibold text-ink">{fmtPct(p.completedPct)}</span>{' '}
+                        <span className="text-xs text-ink-2">
+                          {fmtInt(p.completed)} de {fmtInt(p.total)}
+                        </span>
+                      </span>
+                    </div>
+                    <ProgressBar value={p.completedPct} label={`Actividades completadas de ${p.label}`} color={projectColor(p.key)} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          <ProgressBar value={o.completedPct} label="Actividades completadas" color="var(--cat-completada)" />
-          <p className="mt-3 text-xs text-ink-2">
-            {fmtInt(o.completed)} de {fmtInt(o.total)} actividades en estado final (Hecho/Listo/Finalizada).
-          </p>
           {filters.category && (
             <div className="mt-2">
               <Notice>Filtrando por «{CATEGORY_LABEL[filters.category]}»: los porcentajes describen solo esa selección.</Notice>
@@ -149,19 +178,30 @@ export function GlobalView({ model }: { model: Model }) {
         <Card title="Distribución por estado" subtitle={`Estado actual de las actividades de ${scopeLabel}.`}>
           <StatusDonut counts={o.counts} categories={categories} />
         </Card>
-        <Card
-          title={filters.project ? `Avance de ${scopeLabel}` : 'SGCC frente a Prototipo'}
-          subtitle="Avance ponderado y porcentaje de actividades completadas por proyecto."
-        >
-          <GroupedBars
-            unit="pct"
-            series={projects.map((p) => ({ key: p.key, label: p.label, color: projectColor(p.key) }))}
-            rows={[
-              { id: 'w', label: 'Avance ponderado', values: Object.fromEntries(projects.map((p) => [p.key, p.weighted.pct])) },
-              { id: 'c', label: 'Actividades completadas', values: Object.fromEntries(projects.map((p) => [p.key, p.completedPct])) },
-            ]}
-          />
-        </Card>
+        {SHOW_WEIGHTED_COLS ? (
+          <Card
+            title={filters.project ? `Avance de ${scopeLabel}` : 'SGCC frente a Prototipo'}
+            subtitle="Avance ponderado y porcentaje de actividades completadas por proyecto."
+          >
+            <GroupedBars
+              unit="pct"
+              series={projects.map((p) => ({ key: p.key, label: p.label, color: projectColor(p.key) }))}
+              rows={[
+                { id: 'w', label: 'Avance ponderado', values: Object.fromEntries(projects.map((p) => [p.key, p.weighted.pct])) },
+                { id: 'c', label: 'Actividades completadas', values: Object.fromEntries(projects.map((p) => [p.key, p.completedPct])) },
+              ]}
+            />
+          </Card>
+        ) : (
+          <Card title="Estado por proyecto" subtitle="Proporción de actividades de cada proyecto en cada estado.">
+            <StatusStackedBars
+              normalize
+              labelWidth={90}
+              categories={categories}
+              rows={projects.map((p) => ({ id: p.key, label: p.label, counts: p.counts }))}
+            />
+          </Card>
+        )}
       </div>
 
       <Card title="Resumen por proyecto">
@@ -184,7 +224,7 @@ export function GlobalView({ model }: { model: Model }) {
                   <td>
                     <span className="flex items-center gap-2">
                       <Swatch color={projectColor(p.key)} />
-                      {p.label} <span className="text-muted">({p.key})</span>
+                      {p.label} {p.label !== p.key && <span className="text-muted">({p.key})</span>}
                     </span>
                   </td>
                   <td className="num">{fmtInt(p.total)}</td>
@@ -248,7 +288,14 @@ export function GlobalView({ model }: { model: Model }) {
                   </td>
                   <td className="num">{fmtInt(r.units)}</td>
                   <td className="num">{fmtInt(r.completed)}</td>
-                  <td className="num">{fmtPct(r.completedPct)}</td>
+                  <td className="num">
+                    <div className="flex items-center justify-end gap-2">
+                      <span className="w-12">{fmtPct(r.completedPct)}</span>
+                      <span className="hidden w-16 sm:block">
+                        <ProgressBar value={r.completedPct} label={`Completadas de ${r.epic.key}`} color={projectColor(r.epic.projectKey)} />
+                      </span>
+                    </div>
+                  </td>
                   <td>
                     <Badge tone={STATE_BADGE[r.state].tone}>{STATE_BADGE[r.state].label}</Badge>
                   </td>

@@ -27,10 +27,8 @@ export function FilterBar({ model, hide = [] }: { model: Model; hide?: (keyof Fi
       (c !== 'SIN_MAPEAR' || model.unmappedStatuses.length > 0),
   ) as UnitCategory[];
 
-  const sprintValue = filters.sprint === null ? '' : String(filters.sprint);
-
   return (
-    <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3 lg:grid-cols-[repeat(5,minmax(0,1fr))_auto] lg:items-end">
+    <div className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-surface p-3 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto] lg:items-end">
       {!hide.includes('project') && (
         <Field label="Proyecto">
           <select
@@ -39,8 +37,7 @@ export function FilterBar({ model, hide = [] }: { model: Model; hide?: (keyof Fi
             onChange={(e) => {
               const value = e.target.value || null;
               const patch: Partial<Filters> = { project: value };
-              // Sprint y épico pertenecen a un proyecto: se limpian si dejan de aplicar.
-              if (value && typeof filters.sprint === 'number' && model.sprintById.get(filters.sprint)?.projectKey !== value) patch.sprint = null;
+              // El épico pertenece a un proyecto: se limpia si deja de aplicar.
               if (value && filters.epic && filters.epic !== NONE && model.epicByKey.get(filters.epic)?.projectKey !== value) patch.epic = null;
               update(patch);
             }}
@@ -48,35 +45,8 @@ export function FilterBar({ model, hide = [] }: { model: Model; hide?: (keyof Fi
             <option value="">Ambos proyectos</option>
             {model.projects.map((p) => (
               <option key={p.key} value={p.key}>
-                {p.label} ({p.key})
+                {p.label === p.key ? p.label : `${p.label} (${p.key})`}
               </option>
-            ))}
-          </select>
-        </Field>
-      )}
-
-      {!hide.includes('sprint') && (
-        <Field label="Sprint">
-          <select
-            className="control"
-            value={sprintValue}
-            onChange={(e) => set('sprint', e.target.value === '' ? null : e.target.value === NONE ? NONE : Number(e.target.value))}
-          >
-            <option value="">Todos</option>
-            <option value={NONE}>Sin sprint</option>
-            {projects.map((p) => (
-              <optgroup key={p.key} label={p.label}>
-                {model.sprints
-                  .filter((s) => s.projectKey === p.key)
-                  .slice()
-                  .reverse()
-                  .map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                      {s.state === 'active' ? ' (activo)' : s.state === 'future' ? ' (futuro)' : ''}
-                    </option>
-                  ))}
-              </optgroup>
             ))}
           </select>
         </Field>

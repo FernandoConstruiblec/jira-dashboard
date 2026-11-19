@@ -85,9 +85,7 @@ describe('consolidación', () => {
     expect(Object.values(o.counts).reduce((a, n) => a + n, 0)).toBe(o.total);
   });
 
-  it('filtra por sprint, persona, épico y sin épico', () => {
-    expect(overview(model, { ...EMPTY_FILTERS, sprint: 743 }).total).toBe(2);
-    expect(overview(model, { ...EMPTY_FILTERS, sprint: 'none' }).total).toBe(3);
+  it('filtra por persona, épico y sin épico', () => {
     expect(overview(model, { ...EMPTY_FILTERS, person: 'ang' }).total).toBe(2);
     expect(overview(model, { ...EMPTY_FILTERS, epic: 'none' }).total).toBe(1);
   });

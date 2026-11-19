@@ -138,12 +138,21 @@ export function StatusDonut({ counts, categories, centerLabel = 'actividades' }:
 
 // --- Barras apiladas por estado --------------------------------------------
 
-export function StatusStackedBars({ rows, categories, labelWidth = 120 }: {
+/**
+ * Con `normalize`, cada barra muestra la proporción de cada estado (0–100 %): sirve para comparar filas de
+ * tamaño muy distinto, como un proyecto de 40 actividades frente a otro de 400.
+ */
+export function StatusStackedBars({ rows, categories, labelWidth = 120, normalize = false }: {
   rows: { id: string; label: string; counts: CategoryCounts }[];
   categories: AnyCategory[];
   labelWidth?: number;
+  normalize?: boolean;
 }) {
-  const data = rows.map((r) => ({ id: r.id, label: r.label, ...Object.fromEntries(categories.map((c) => [c, r.counts[c]])) }));
+  const data = rows.map((r) => {
+    const total = categories.reduce((a, c) => a + r.counts[c], 0);
+    const value = (c: AnyCategory) => (normalize ? (total ? (r.counts[c] / total) * 100 : 0) : r.counts[c]);
+    return { id: r.id, label: r.label, total, ...Object.fromEntries(categories.map((c) => [c, value(c)])), raw: r.counts };
+  });
   const height = Math.max(80, rows.length * 32 + 24);
   return (
     <div className="space-y-3">
@@ -151,16 +160,23 @@ export function StatusStackedBars({ rows, categories, labelWidth = 120 }: {
       <div style={{ height }}>
         <ResponsiveContainer>
           <BarChart data={data} layout="vertical" margin={{ top: 0, right: 12, bottom: 0, left: 0 }} barCategoryGap={8}>
-            <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} />
+            <XAxis
+              type="number"
+              allowDecimals={false}
+              axisLine={false}
+              tickLine={false}
+              {...(normalize ? { domain: [0, 100], ticks: [0, 25, 50, 75, 100], tickFormatter: (v: number) => `${v}%` } : {})}
+            />
             <YAxis type="category" dataKey="label" width={labelWidth} axisLine={{ stroke: 'var(--axis)' }} tickLine={false} />
             <Tooltip
               cursor={{ fill: 'var(--surface-2)' }}
               content={(p) => (
                 <ChartTooltip
                   {...p}
-                  format={(v, _k, row) => {
-                    const total = categories.reduce((a, c) => a + Number(row[c] ?? 0), 0);
-                    return `${fmtInt(v)} (${fmtPct(total ? (v / total) * 100 : null)})`;
+                  format={(_v, key, row) => {
+                    const count = (row.raw as CategoryCounts)[key as AnyCategory];
+                    const total = Number(row.total);
+                    return `${fmtInt(count)} (${fmtPct(total ? (count / total) * 100 : null)})`;
                   }}
                 />
               )}

@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { PercentBars, StatusDonut, StatusStackedBars } from '../components/charts';
 import { CombinedSprintPicker, useCombinedSprints } from '../components/CombinedSprintPicker';
 import { FilterBar } from '../components/FilterBar';
 import { IssueLink } from '../components/IssueLink';
-import { Badge, Card, Kpi, Notice, Swatch, TableScroll } from '../components/ui';
+import { Badge, Card, Kpi, Notice, ProgressBar, Swatch, TableScroll } from '../components/ui';
 import { useFilters } from '../data';
 import { CATEGORY_LABEL, visibleCategories, type AnyCategory } from '../domain/categories';
 import { formatDate, formatDateTime } from '../domain/dates';
@@ -26,14 +26,19 @@ export const JOIN_LABEL: Record<SprintUnit['join'], string> = {
   agregada: 'Agregada después del inicio',
 };
 
-const sprintLabel = (s: SprintInfo, both: boolean) => (both ? `${s.projectLabel} · ${s.name}` : s.name);
+/** Con ambos proyectos se antepone el proyecto, salvo que el nombre del sprint ya lo lleve (p. ej. "SGCC Sprint 3"). */
+const sprintLabel = (s: SprintInfo, both: boolean) =>
+  both && !s.name.toLowerCase().startsWith(s.projectLabel.toLowerCase()) ? `${s.projectLabel} · ${s.name}` : s.name;
+
+/** Sprints recientes que muestran los gráficos antes de pulsar "Ver todos". */
+const RECENT_SPRINTS = 8;
 
 export function SprintsView({ model }: { model: Model }) {
   const { filters, params, setParams } = useFilters();
   const both = !filters.project;
 
   const metrics = useMemo(() => {
-    const include = (u: Parameters<typeof unitMatches>[0]) => unitMatches(u, filters, ['sprint', 'category']);
+    const include = (u: Parameters<typeof unitMatches>[0]) => unitMatches(u, filters, ['category']);
     return model.sprints
       .filter((s) => !filters.project || s.projectKey === filters.project)
       .map((s) => sprintMetrics(model, s, include));
@@ -55,11 +60,18 @@ export function SprintsView({ model }: { model: Model }) {
       { replace: true },
     );
 
-  const chartRows = executed.slice().reverse();
+  const [allSprints, setAllSprints] = useState(false);
+  const chartRows = executed.slice().reverse().slice(0, allSprints ? undefined : RECENT_SPRINTS);
+  const moreToggle =
+    executed.length > RECENT_SPRINTS ? (
+      <button type="button" onClick={() => setAllSprints((v) => !v)} className="text-xs text-accent hover:underline">
+        {allSprints ? `Ver solo los ${RECENT_SPRINTS} más recientes` : `Ver todos (${executed.length})`}
+      </button>
+    ) : null;
 
   return (
     <div className="space-y-4">
-      <FilterBar model={model} hide={['sprint', 'category']} />
+      <FilterBar model={model} hide={['category']} />
 
       {!model.history && (
         <Notice tone="warn">
@@ -84,7 +96,7 @@ export function SprintsView({ model }: { model: Model }) {
       {both && model.projects.length > 1 && <CombinedSprints model={model} metrics={metrics} />}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card title="Estado de las actividades por sprint" subtitle="Al cierre en sprints cerrados; estado actual en el sprint activo.">
+        <Card title="Estado de las actividades por sprint" subtitle="Al cierre en sprints cerrados; estado actual en el sprint activo." actions={moreToggle}>
           {chartRows.length ? (
             <StatusStackedBars
               labelWidth={both ? 170 : 130}
@@ -98,6 +110,7 @@ export function SprintsView({ model }: { model: Model }) {
         <Card
           title={both ? 'Cumplimiento por sprint: SGCC frente a Prototipo' : 'Cumplimiento por sprint'}
           subtitle="Avance = completadas / alcance del sprint. El color identifica el proyecto."
+          actions={moreToggle}
         >
           {both && (
             <ul className="mb-3 flex gap-4 text-xs text-ink-2">
@@ -230,8 +243,32 @@ function CombinedSprints({ model, metrics }: { model: Model; metrics: SprintMetr
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <StatusDonut counts={c.counts} categories={categories} />
+          {/* La dona arriba y la tabla a todo el ancho: lado a lado la tabla necesitaba scroll horizontal. */}
+          <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 items-center gap-6 lg:grid-cols-2">
+              <StatusDonut counts={c.counts} categories={categories} />
+              <ul className="space-y-4">
+                {[...parts.map((m) => ({ key: String(m.sprint.id), label: sprintLabel(m.sprint, true), color: projectColor(m.sprint.projectKey), pct: m.mode === 'planificado' ? null : m.pct, done: m.completed, total: m.total })),
+                  ...(parts.length > 1 ? [{ key: 'all', label: 'Combinado', color: 'var(--cat-completada)', pct: anyStarted ? c.pct : null, done: c.completed, total: c.total }] : []),
+                ].map((r) => (
+                  <li key={r.key}>
+                    <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+                      <span className={`flex items-center gap-2 text-ink ${r.key === 'all' ? 'font-semibold' : ''}`}>
+                        <Swatch color={r.color} />
+                        {r.label}
+                      </span>
+                      <span>
+                        <span className="text-lg font-semibold text-ink">{r.pct === null ? '—' : fmtPct(r.pct)}</span>{' '}
+                        <span className="text-xs text-ink-2">
+                          {fmtInt(r.done)} de {fmtInt(r.total)}
+                        </span>
+                      </span>
+                    </div>
+                    <ProgressBar value={r.pct} label={`Avance de ${r.label}`} color={r.color} />
+                  </li>
+                ))}
+              </ul>
+            </div>
             <TableScroll>
               <table className="data-table">
                 <thead>

@@ -35,7 +35,7 @@ export interface WeightedProgress {
  * peso(UE) = duración del épico / nº de UE del épico
  * avance   = Σ peso de UE completadas / Σ peso de la selección × 100
  *
- * El peso se reparte siempre sobre el épico completo; los filtros de sprint y persona
+ * El peso se reparte siempre sobre el épico completo; los filtros de persona y estado
  * solo eligen qué UE se suman. Un épico sin UE pesa su duración completa con 0 %
  * mientras no se filtre por actividades.
  */

@@ -90,7 +90,7 @@ export function ConfigView({ model }: { model: Model }) {
             {cfg.projects.map((p) => (
               <li key={p.key}>
                 <div className="font-medium text-ink">
-                  {p.label} ({p.key}) · tablero {p.boardId}
+                  {p.label === p.key ? p.label : `${p.label} (${p.key})`} · tablero {p.boardId}
                 </div>
                 <div className="text-xs text-ink-2">
                   {p.excludeEpics?.length ? `Épicos excluidos: ${p.excludeEpics.join(', ')}. ` : 'Sin épicos excluidos. '}

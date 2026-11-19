@@ -75,7 +75,7 @@ function Shell({ model, fetching }: { model: Model; fetching: boolean }) {
         <div>
           <h1 className="text-lg font-semibold text-ink">Seguimiento de proyectos</h1>
           <p className="text-xs text-ink-2">
-            {model.projects.map((p) => `${p.label} (${p.key})`).join(' y ')} · mismo equipo
+            {model.projects.map((p) => (p.label === p.key ? p.label : `${p.label} (${p.key})`)).join(' y ')} · mismo equipo
           </p>
         </div>
         <div className="flex items-center gap-3 text-xs text-ink-2">
