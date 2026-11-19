@@ -1,7 +1,7 @@
 {
   "name": "jira-dashboard",
   "private": true,
-  "description": "Dashboard de seguimiento de SGCC (KMS) y Prototipo (CSE). Un solo servicio: NestJS sirve la API y el frontend compilado.",
+  "description": "Dashboard de seguimiento de SGCC y Prototipo (CSE). Un solo servicio: NestJS sirve la API y el frontend compilado.",
   "engines": {
     "node": ">=20"
   },

@@ -8,7 +8,7 @@ export const OTRO = { accountId: 'otro', displayName: 'Otra Persona' };
 
 export const config: DashboardConfig = {
   projects: [
-    { key: 'SGCC', label: 'KMS', boardId: 167 },
+    { key: 'SGCC', label: 'SGCC', boardId: 167 },
     { key: 'CSE', label: 'Prototipo', boardId: 67, excludeEpics: ['CSE-90'], excludeSprintPattern: 'IoT' },
   ],
   statusMap: {
@@ -88,7 +88,7 @@ export function snapshot(
     jiraBaseUrl: 'https://ejemplo.atlassian.net',
     config,
     projects: [
-      { key: 'SGCC', label: 'KMS', name: 'Sistema de Gestión de Conocimiento' },
+      { key: 'SGCC', label: 'SGCC', name: 'Sistema de Gestión de Conocimiento' },
       { key: 'CSE', label: 'Prototipo', name: 'Prototipo DT4FM' },
     ],
     statuses: [],

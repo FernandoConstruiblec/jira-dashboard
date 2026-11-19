@@ -5,14 +5,14 @@ import { combineSprintMetrics, defaultSprintId, sprintMetrics, sprintsAt, status
 import { done, issue, snapshot, sprint } from './testkit';
 
 /*
- * Reproduce lo ocurrido en KMS Sprint 1 -> KMS Sprint 2:
+ * Reproduce lo ocurrido en SGCC Sprint 1 -> SGCC Sprint 2:
  * - El Sprint 2 empezó (5-nov 18:00) antes de cerrar el Sprint 1 (6-nov 12:44).
  * - Al cerrar, Jira movió las historias pendientes al Sprint 2 ("739" -> "739, 743").
  */
 const S1 = sprint({
   id: 739,
   projectKey: 'SGCC',
-  name: 'KMS Sprint 1',
+  name: 'SGCC Sprint 1',
   state: 'closed',
   startDate: '2026-10-29T18:00:00.000Z',
   endDate: '2026-11-05T15:00:00.000Z',
@@ -21,7 +21,7 @@ const S1 = sprint({
 const S2 = sprint({
   id: 743,
   projectKey: 'SGCC',
-  name: 'KMS Sprint 2',
+  name: 'SGCC Sprint 2',
   state: 'active',
   startDate: '2026-11-05T18:00:33.275Z',
   endDate: '2026-11-12T18:00:00.000Z',

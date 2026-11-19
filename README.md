@@ -1,10 +1,10 @@
-# Dashboard de seguimiento: KMS (SGCC) y Prototipo (CSE)
+# Dashboard de seguimiento: SGCC y Prototipo (CSE)
 
 Consulta los dos proyectos de Jira por API REST y muestra el avance del equipo en cuatro vistas:
 
 | Vista | Qué muestra |
 |---|---|
-| **Avance global** | Consolidado de ambos proyectos, con pestañas para ver solo KMS o solo Prototipo. Avance ponderado por duración de épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
+| **Avance global** | Consolidado de ambos proyectos, con pestañas para ver solo SGCC o solo Prototipo. Avance ponderado por duración de épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
 | **Sprints** | Sprints de ambos proyectos: comprometidas, arrastradas, agregadas y retiradas; estados al cierre; avance y cumplimiento del compromiso; detalle por sprint. En la vista de ambos proyectos, *Sprints combinados* suma un sprint elegido de cada proyecto. |
 | **Personas** | Carga y avance por responsable (Assignee), separados por proyecto, con la fila *Sin asignar*. |
 | **Configuración** | Mapeo de estados, alcance, avisos de calidad de datos y épicos sin duración. |
@@ -96,7 +96,7 @@ Para obtener el ID de un estado nuevo: la pantalla **Configuración** lista todo
 **Sprints.** Avance = completadas / alcance del sprint. Con historial de Jira se reconstruye la pertenencia y el estado de cada UE en el inicio y el cierre:
 
 - *Comprometida*: estaba en el sprint al iniciarlo.
-- *Arrastrada*: entró después del inicio porque Jira la movió al cerrar el sprint anterior (pasó con el KMS Sprint 1 → 2, que se cerró después de abrir el siguiente). Cuenta como parte del compromiso.
+- *Arrastrada*: entró después del inicio porque Jira la movió al cerrar el sprint anterior (pasó con el SGCC Sprint 1 → 2, que se cerró después de abrir el siguiente). Cuenta como parte del compromiso.
 - *Agregada*: entró después del inicio por otra razón.
 - *Retirada o trasladada*: salió durante el sprint. No cuenta en el alcance ni como completada.
 - *Ya completada al entrar*: no se cuenta en ese sprint (por ejemplo, la subtarea terminada en el Sprint 1 cuya historia se arrastró al Sprint 2).

@@ -6,7 +6,7 @@
  * Tokens de color. Paleta de datos validada (CVD y contraste) en claro y oscuro:
  * - Estados (orden de apilado): completadas azul, validación roja, revisión aqua,
  *   en curso naranja, por hacer violeta.
- * - Proyectos: KMS amarillo, Prototipo verde.
+ * - Proyectos: SGCC amarillo, Prototipo verde.
  * Las anomalías (estado sin mapear / sin historial) van en grises.
  */
 :root {

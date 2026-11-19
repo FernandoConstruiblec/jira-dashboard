@@ -96,7 +96,7 @@ export function SprintsView({ model }: { model: Model }) {
           )}
         </Card>
         <Card
-          title={both ? 'Cumplimiento por sprint: KMS frente a Prototipo' : 'Cumplimiento por sprint'}
+          title={both ? 'Cumplimiento por sprint: SGCC frente a Prototipo' : 'Cumplimiento por sprint'}
           subtitle="Avance = completadas / alcance del sprint. El color identifica el proyecto."
         >
           {both && (

@@ -150,7 +150,7 @@ export function GlobalView({ model }: { model: Model }) {
           <StatusDonut counts={o.counts} categories={categories} />
         </Card>
         <Card
-          title={filters.project ? `Avance de ${scopeLabel}` : 'KMS frente a Prototipo'}
+          title={filters.project ? `Avance de ${scopeLabel}` : 'SGCC frente a Prototipo'}
           subtitle="Avance ponderado y porcentaje de actividades completadas por proyecto."
         >
           <GroupedBars

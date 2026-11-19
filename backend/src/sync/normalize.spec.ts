@@ -4,7 +4,7 @@ import { buildSnapshot, issueLevel, normalizeChangelog, normalizeIssue, toIsoUtc
 
 const cfg = validateConfig({
   projects: [
-    { key: 'SGCC', label: 'KMS', boardId: 167 },
+    { key: 'SGCC', label: 'SGCC', boardId: 167 },
     { key: 'CSE', label: 'Prototipo', boardId: 67 },
   ],
   statusMap: { '10219': 'COMPLETADA' },
@@ -122,7 +122,7 @@ describe('normalizeChangelog', () => {
 describe('buildSnapshot', () => {
   const dump: RawDump = {
     issues: [
-      raw('SGCC-7', { customfield_10020: [{ id: 739, name: 'KMS Sprint 1', state: 'closed', boardId: 167 }] }),
+      raw('SGCC-7', { customfield_10020: [{ id: 739, name: 'SGCC Sprint 1', state: 'closed', boardId: 167 }] }),
       raw('OTRO-1'),
       raw('CSE-9', { customfield_10020: [{ id: 999, name: 'Sprint suelto', state: 'closed', boardId: 5 }] }),
     ],
@@ -130,7 +130,7 @@ describe('buildSnapshot', () => {
       '167': [
         {
           id: 739,
-          name: 'KMS Sprint 1',
+          name: 'SGCC Sprint 1',
           state: 'closed',
           startDate: '2026-10-29T18:00:00.000Z',
           completeDate: '2026-11-06T12:44:20.448Z',

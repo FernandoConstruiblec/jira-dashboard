@@ -36,7 +36,7 @@ function Login({ onDone }: { onDone: () => void }) {
     <div className="flex min-h-screen items-center justify-center px-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6">
         <div>
-          <h1 className="text-lg font-semibold">Seguimiento KMS y Prototipo</h1>
+          <h1 className="text-lg font-semibold">Seguimiento SGCC y Prototipo</h1>
           <p className="text-sm text-ink-2">Ingresa la contraseña del equipo.</p>
         </div>
         <input
