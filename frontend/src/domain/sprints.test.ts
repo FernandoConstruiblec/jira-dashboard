@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChangeEvent } from './contract';
 import { buildModel } from './model';
-import { sprintMetrics, sprintsAt, statusAt } from './sprints';
+import { combineSprintMetrics, defaultSprintId, sprintMetrics, sprintsAt, statusAt } from './sprints';
 import { done, issue, snapshot, sprint } from './testkit';
 
 /*
@@ -178,5 +178,39 @@ describe('sprint futuro', () => {
     const m = sprintMetrics(mdl, mdl.sprintById.get(745)!);
     expect(m.mode).toBe('planificado');
     expect(m.total).toBe(1);
+  });
+});
+
+describe('sprints combinados', () => {
+  it('suma un sprint de cada proyecto como si fuera uno', () => {
+    const a = sprintMetrics(model, s1); // 3 UE, 2 completadas, 1 retirada
+    const b = sprintMetrics(model, s2); // 4 UE, 1 completada; compromiso 1 de 2
+    const c = combineSprintMetrics([a, b]);
+    expect(c.total).toBe(7);
+    expect(c.completed).toBe(3);
+    expect(c.pct).toBeCloseTo((3 / 7) * 100);
+    expect([c.committed, c.carried, c.added, c.removed]).toEqual([2, 1, 4, 1]);
+    expect(c.removedKnown).toBe(true);
+    // compromiso: S1 = SGCC-7 (hecha; las subtareas se crearon después del inicio), S2 = 2 (1 hecha)
+    expect(c.commitmentTotal).toBe(3);
+    expect(c.commitmentPct).toBeCloseTo((2 / 3) * 100);
+    expect(c.counts.COMPLETADA).toBe(3);
+  });
+
+  it('el avance no incluye sprints planificados', () => {
+    const future = sprint({ id: 745, projectKey: 'CSE', state: 'future' });
+    const mdl = buildModel(snapshot([...issues, issue({ key: 'CSE-1', sprintIds: [745] })], [S1, S2, future], changelogs, '2026-11-12T12:00:00.000Z'));
+    const c = combineSprintMetrics([sprintMetrics(mdl, mdl.sprintById.get(739)!), sprintMetrics(mdl, mdl.sprintById.get(745)!)]);
+    expect(c.total).toBe(4);
+    expect(c.pct).toBeCloseTo((2 / 3) * 100);
+  });
+
+  it('sin sprints no hay avance', () => {
+    expect(combineSprintMetrics([]).pct).toBeNull();
+  });
+
+  it('por defecto elige el sprint activo de cada proyecto', () => {
+    expect(defaultSprintId(model.sprints, 'SGCC')).toBe(743);
+    expect(defaultSprintId(model.sprints, 'CSE')).toBeNull();
   });
 });

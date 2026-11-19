@@ -5,7 +5,7 @@ Consulta los dos proyectos de Jira por API REST y muestra el avance del equipo e
 | Vista | Qué muestra |
 |---|---|
 | **Avance global** | Consolidado de ambos proyectos, con pestañas para ver solo KMS o solo Prototipo. Avance ponderado por duración de épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
-| **Sprints** | Sprints de ambos proyectos: comprometidas, arrastradas, agregadas y retiradas; estados al cierre; avance y cumplimiento del compromiso; detalle por sprint. |
+| **Sprints** | Sprints de ambos proyectos: comprometidas, arrastradas, agregadas y retiradas; estados al cierre; avance y cumplimiento del compromiso; detalle por sprint. En la vista de ambos proyectos, *Sprints combinados* suma un sprint elegido de cada proyecto. |
 | **Personas** | Carga y avance por responsable (Assignee), separados por proyecto, con la fila *Sin asignar*. |
 | **Configuración** | Mapeo de estados, alcance, avisos de calidad de datos y épicos sin duración. |
 

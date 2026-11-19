@@ -276,3 +276,55 @@ export function projectSprintSummaries(model: Model, metrics: SprintMetrics[]): 
     };
   });
 }
+
+export interface CombinedSprintMetrics {
+  /** Un sprint por proyecto, en el orden recibido. */
+  parts: SprintMetrics[];
+  counts: CategoryCounts;
+  total: number;
+  completed: number;
+  /** Avance combinado sobre los sprints iniciados (los planificados no cuentan). */
+  pct: number | null;
+  committed: number;
+  carried: number;
+  added: number;
+  removed: number;
+  /** false si algún sprint no tiene historial y por tanto se desconocen sus retiradas. */
+  removedKnown: boolean;
+  commitmentCompleted: number;
+  commitmentTotal: number;
+  commitmentPct: number | null;
+}
+
+/** Suma las métricas de varios sprints (normalmente uno de cada proyecto) como si fueran uno. */
+export function combineSprintMetrics(parts: SprintMetrics[]): CombinedSprintMetrics {
+  const counts = emptyCounts();
+  for (const m of parts) for (const [c, n] of Object.entries(m.counts)) counts[c as AnyCategory] += n;
+  const sum = (xs: SprintMetrics[], f: (m: SprintMetrics) => number) => xs.reduce((a, m) => a + f(m), 0);
+  const started = parts.filter((m) => m.mode !== 'planificado');
+  const startedTotal = sum(started, (m) => m.total);
+  const startedDone = sum(started, (m) => m.completed);
+  const commitmentTotal = sum(started, (m) => m.committed + m.carried);
+  const commitmentCompleted = sum(started, (m) => m.commitmentCompleted);
+  return {
+    parts,
+    counts,
+    total: sum(parts, (m) => m.total),
+    completed: sum(parts, (m) => m.completed),
+    pct: startedTotal ? (startedDone / startedTotal) * 100 : null,
+    committed: sum(parts, (m) => m.committed),
+    carried: sum(parts, (m) => m.carried),
+    added: sum(parts, (m) => m.added),
+    removed: sum(parts, (m) => m.removed.length),
+    removedKnown: started.every((m) => m.mode === 'historial'),
+    commitmentCompleted,
+    commitmentTotal,
+    commitmentPct: commitmentTotal ? (commitmentCompleted / commitmentTotal) * 100 : null,
+  };
+}
+
+/** Sprint que se muestra por defecto para un proyecto: el activo o, si no hay, el último iniciado. */
+export function defaultSprintId(sprints: SprintInfo[], projectKey: string): number | null {
+  const own = sprints.filter((s) => s.projectKey === projectKey);
+  return (own.find((s) => s.state === 'active') ?? own.filter((s) => s.state !== 'future').at(-1) ?? own.at(-1))?.id ?? null;
+}

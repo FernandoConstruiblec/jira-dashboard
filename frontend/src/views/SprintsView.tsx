@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { PercentBars, StatusStackedBars } from '../components/charts';
+import { PercentBars, StatusDonut, StatusStackedBars } from '../components/charts';
 import { FilterBar } from '../components/FilterBar';
 import { IssueLink } from '../components/IssueLink';
 import { Badge, Card, Kpi, Notice, Swatch, TableScroll } from '../components/ui';
@@ -8,7 +8,14 @@ import { CATEGORY_LABEL, visibleCategories, type AnyCategory } from '../domain/c
 import { formatDate, formatDateTime } from '../domain/dates';
 import { unitMatches } from '../domain/filters';
 import type { Model, SprintInfo } from '../domain/model';
-import { projectSprintSummaries, sprintMetrics, type SprintMetrics, type SprintUnit } from '../domain/sprints';
+import {
+  combineSprintMetrics,
+  defaultSprintId,
+  projectSprintSummaries,
+  sprintMetrics,
+  type SprintMetrics,
+  type SprintUnit,
+} from '../domain/sprints';
 import { fmtInt, fmtPct, plural } from '../format';
 import { CATEGORY_COLOR, projectColor } from '../theme';
 
@@ -73,6 +80,8 @@ export function SprintsView({ model }: { model: Model }) {
           />
         ))}
       </div>
+
+      {both && model.projects.length > 1 && <CombinedSprints model={model} metrics={metrics} />}
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card title="Estado de las actividades por sprint" subtitle="Al cierre en sprints cerrados; estado actual en el sprint activo.">
@@ -181,6 +190,149 @@ export function SprintsView({ model }: { model: Model }) {
 
       {detail && <SprintDetail model={model} m={detail} />}
     </div>
+  );
+}
+
+/** Parámetro de URL con el sprint elegido de cada proyecto en la vista combinada ('0' = no incluir). */
+const combinedParam = (projectKey: string) => `combinado-${projectKey}`;
+
+/** Estadísticas de ambos proyectos sumadas, eligiendo un sprint de cada uno. */
+function CombinedSprints({ model, metrics }: { model: Model; metrics: SprintMetrics[] }) {
+  const { params, setParams } = useFilters();
+
+  const selection = model.projects.map((p) => {
+    const raw = params.get(combinedParam(p.key));
+    const id = raw === null ? defaultSprintId(model.sprints, p.key) : Number(raw) || null;
+    const valid = id !== null && model.sprintById.get(id)?.projectKey === p.key ? id : null;
+    return { project: p, sprintId: valid, metrics: metrics.find((m) => m.sprint.id === valid) ?? null };
+  });
+  const parts = selection.flatMap((s) => (s.metrics ? [s.metrics] : []));
+  const c = combineSprintMetrics(parts);
+  const categories = visibleCategories([c.counts], model.config);
+  const anyStarted = parts.some((m) => m.mode !== 'planificado');
+
+  const choose = (projectKey: string, id: number | null) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        n.set(combinedParam(projectKey), String(id ?? 0));
+        return n;
+      },
+      { replace: true },
+    );
+
+  return (
+    <Card
+      title="Sprints combinados"
+      subtitle="Suma las actividades de un sprint de cada proyecto como si fueran un solo sprint. Respeta los filtros de persona y épico."
+    >
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {selection.map(({ project, sprintId }) => (
+          <label key={project.key} className="flex min-w-0 flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">
+            <span className="flex items-center gap-1.5">
+              <Swatch color={projectColor(project.key)} /> Sprint de {project.label}
+            </span>
+            <select
+              className="control"
+              value={sprintId ?? 0}
+              onChange={(e) => choose(project.key, Number(e.target.value) || null)}
+            >
+              <option value={0}>No incluir</option>
+              {model.sprints
+                .filter((s) => s.projectKey === project.key)
+                .slice()
+                .reverse()
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {s.state === 'active' ? ' (activo)' : s.state === 'future' ? ' (futuro)' : ''}
+                  </option>
+                ))}
+            </select>
+          </label>
+        ))}
+      </div>
+
+      {parts.length === 0 ? (
+        <p className="text-sm text-ink-2">Elige al menos un sprint.</p>
+      ) : (
+        <>
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            <Kpi label="Comprometidas al inicio" value={fmtInt(c.committed)} />
+            <Kpi label="Arrastradas" value={fmtInt(c.carried)} hint="del sprint anterior" />
+            <Kpi label="Agregadas después" value={fmtInt(c.added)} />
+            <Kpi label="Retiradas / trasladadas" value={c.removedKnown ? fmtInt(c.removed) : '—'} hint="no cuentan en el alcance" />
+            <Kpi label="Completadas" value={fmtInt(c.completed)} hint={`de ${fmtInt(c.total)} en el alcance`} />
+            <Kpi label="Avance combinado" value={anyStarted ? fmtPct(c.pct) : '—'} />
+            <Kpi label="Cumplimiento del compromiso" value={anyStarted ? fmtPct(c.commitmentPct) : '—'} />
+          </div>
+
+          {parts.some((m) => m.mode === 'planificado') && anyStarted && (
+            <div className="mb-3">
+              <Notice>Los sprints futuros suman su alcance, pero no cuentan en el avance ni en el cumplimiento.</Notice>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+            <StatusDonut counts={c.counts} categories={categories} />
+            <TableScroll>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Proyecto</th>
+                    <th>Sprint</th>
+                    <th className="num" title="Comprometidas al inicio">Comprom.</th>
+                    <th className="num" title="Arrastradas del sprint anterior">Arrastr.</th>
+                    <th className="num" title="Agregadas después del inicio">Agreg.</th>
+                    <th className="num" title="Retiradas o trasladadas durante el sprint">Retir.</th>
+                    <th className="num">Alcance</th>
+                    <th className="num">Completadas</th>
+                    <th className="num">Avance</th>
+                    <th className="num" title="Completadas de lo comprometido (comprometidas + arrastradas)">Cumpl. compromiso</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parts.map((m) => (
+                    <tr key={m.sprint.id}>
+                      <td>
+                        <span className="flex items-center gap-1.5">
+                          <Swatch color={projectColor(m.sprint.projectKey)} />
+                          {m.sprint.projectLabel}
+                        </span>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {m.sprint.name} <span className="text-muted">({STATE_LABEL[m.sprint.state].toLowerCase()})</span>
+                      </td>
+                      <td className="num">{fmtInt(m.committed)}</td>
+                      <td className="num">{fmtInt(m.carried)}</td>
+                      <td className="num">{fmtInt(m.added)}</td>
+                      <td className="num">{m.mode === 'historial' ? fmtInt(m.removed.length) : '—'}</td>
+                      <td className="num">{fmtInt(m.total)}</td>
+                      <td className="num">{fmtInt(m.completed)}</td>
+                      <td className="num">{m.mode === 'planificado' ? '—' : fmtPct(m.pct)}</td>
+                      <td className="num">{m.mode === 'planificado' ? '—' : fmtPct(m.commitmentPct)}</td>
+                    </tr>
+                  ))}
+                  {parts.length > 1 && (
+                    <tr className="font-medium">
+                      <td colSpan={2}>Combinado</td>
+                      <td className="num">{fmtInt(c.committed)}</td>
+                      <td className="num">{fmtInt(c.carried)}</td>
+                      <td className="num">{fmtInt(c.added)}</td>
+                      <td className="num">{c.removedKnown ? fmtInt(c.removed) : '—'}</td>
+                      <td className="num">{fmtInt(c.total)}</td>
+                      <td className="num">{fmtInt(c.completed)}</td>
+                      <td className="num">{anyStarted ? fmtPct(c.pct) : '—'}</td>
+                      <td className="num">{anyStarted ? fmtPct(c.commitmentPct) : '—'}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </TableScroll>
+          </div>
+        </>
+      )}
+    </Card>
   );
 }
 
