@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { PercentBars, StatusDonut, StatusStackedBars } from '../components/charts';
+import { CombinedSprintPicker, useCombinedSprints } from '../components/CombinedSprintPicker';
 import { FilterBar } from '../components/FilterBar';
 import { IssueLink } from '../components/IssueLink';
 import { Badge, Card, Kpi, Notice, Swatch, TableScroll } from '../components/ui';
@@ -10,7 +11,6 @@ import { unitMatches } from '../domain/filters';
 import type { Model, SprintInfo } from '../domain/model';
 import {
   combineSprintMetrics,
-  defaultSprintId,
   projectSprintSummaries,
   sprintMetrics,
   type SprintMetrics,
@@ -19,8 +19,8 @@ import {
 import { fmtInt, fmtPct, plural } from '../format';
 import { CATEGORY_COLOR, projectColor } from '../theme';
 
-const STATE_LABEL: Record<SprintInfo['state'], string> = { active: 'Activo', closed: 'Cerrado', future: 'Futuro' };
-const JOIN_LABEL: Record<SprintUnit['join'], string> = {
+export const STATE_LABEL: Record<SprintInfo['state'], string> = { active: 'Activo', closed: 'Cerrado', future: 'Futuro' };
+export const JOIN_LABEL: Record<SprintUnit['join'], string> = {
   comprometida: 'Comprometida al inicio',
   arrastrada: 'Arrastrada del sprint anterior',
   agregada: 'Agregada después del inicio',
@@ -193,64 +193,21 @@ export function SprintsView({ model }: { model: Model }) {
   );
 }
 
-/** Parámetro de URL con el sprint elegido de cada proyecto en la vista combinada ('0' = no incluir). */
-const combinedParam = (projectKey: string) => `combinado-${projectKey}`;
-
 /** Estadísticas de ambos proyectos sumadas, eligiendo un sprint de cada uno. */
 function CombinedSprints({ model, metrics }: { model: Model; metrics: SprintMetrics[] }) {
-  const { params, setParams } = useFilters();
-
-  const selection = model.projects.map((p) => {
-    const raw = params.get(combinedParam(p.key));
-    const id = raw === null ? defaultSprintId(model.sprints, p.key) : Number(raw) || null;
-    const valid = id !== null && model.sprintById.get(id)?.projectKey === p.key ? id : null;
-    return { project: p, sprintId: valid, metrics: metrics.find((m) => m.sprint.id === valid) ?? null };
-  });
-  const parts = selection.flatMap((s) => (s.metrics ? [s.metrics] : []));
+  const picker = useCombinedSprints(model);
+  const parts = picker.choices.flatMap(({ sprint }) => metrics.filter((m) => m.sprint.id === sprint?.id));
   const c = combineSprintMetrics(parts);
   const categories = visibleCategories([c.counts], model.config);
   const anyStarted = parts.some((m) => m.mode !== 'planificado');
-
-  const choose = (projectKey: string, id: number | null) =>
-    setParams(
-      (p) => {
-        const n = new URLSearchParams(p);
-        n.set(combinedParam(projectKey), String(id ?? 0));
-        return n;
-      },
-      { replace: true },
-    );
 
   return (
     <Card
       title="Sprints combinados"
       subtitle="Suma las actividades de un sprint de cada proyecto como si fueran un solo sprint. Respeta los filtros de persona y épico."
     >
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {selection.map(({ project, sprintId }) => (
-          <label key={project.key} className="flex min-w-0 flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">
-            <span className="flex items-center gap-1.5">
-              <Swatch color={projectColor(project.key)} /> Sprint de {project.label}
-            </span>
-            <select
-              className="control"
-              value={sprintId ?? 0}
-              onChange={(e) => choose(project.key, Number(e.target.value) || null)}
-            >
-              <option value={0}>No incluir</option>
-              {model.sprints
-                .filter((s) => s.projectKey === project.key)
-                .slice()
-                .reverse()
-                .map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.state === 'active' ? ' (activo)' : s.state === 'future' ? ' (futuro)' : ''}
-                  </option>
-                ))}
-            </select>
-          </label>
-        ))}
+      <div className="mb-4">
+        <CombinedSprintPicker model={model} {...picker} />
       </div>
 
       {parts.length === 0 ? (
@@ -448,7 +405,7 @@ function SprintDetail({ model, m }: { model: Model; m: SprintMetrics }) {
   );
 }
 
-function CategoryTag({ c }: { c: AnyCategory }) {
+export function CategoryTag({ c }: { c: AnyCategory }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <Swatch color={CATEGORY_COLOR[c]} />

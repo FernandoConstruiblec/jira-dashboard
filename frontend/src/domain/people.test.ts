@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS } from './filters';
 import { buildModel } from './model';
-import { peopleRows } from './people';
-import { ANGEL, done, FERNANDO, issue, OTRO, PAMELA, snapshot } from './testkit';
+import { peopleRows, peopleSprintRows } from './people';
+import { sprintMetrics } from './sprints';
+import { ANGEL, done, FERNANDO, issue, OTRO, PAMELA, snapshot, sprint } from './testkit';
 
 const model = buildModel(
   snapshot([
@@ -49,5 +50,46 @@ describe('avance por persona', () => {
   it('el total por persona más sin asignar es igual al total de UE', () => {
     const rows = peopleRows(model, EMPTY_FILTERS, false);
     expect(rows.reduce((a, r) => a + r.total, 0)).toBe(model.units.length);
+  });
+});
+
+describe('personas en sprints combinados', () => {
+  const S = sprint({ id: 10, projectKey: 'SGCC', state: 'active', startDate: '2026-11-05T00:00:00.000Z' });
+  const C = sprint({ id: 20, projectKey: 'CSE', state: 'active', startDate: '2026-11-05T00:00:00.000Z' });
+  const OLD = sprint({ id: 21, projectKey: 'CSE', state: 'closed', startDate: '2026-10-20T00:00:00.000Z', completeDate: '2026-11-01T00:00:00.000Z' });
+  const mdl = buildModel(
+    snapshot(
+      [
+        issue({ key: 'SGCC-1', assignee: FERNANDO, sprintIds: [10], ...done('SGCC') }),
+        issue({ key: 'SGCC-2', assignee: ANGEL, sprintIds: [10] }),
+        issue({ key: 'CSE-1', assignee: FERNANDO, sprintIds: [20] }),
+        issue({ key: 'CSE-2', sprintIds: [20] }),
+        // Otro sprint de CSE: no entra en la combinación.
+        issue({ key: 'CSE-3', assignee: FERNANDO, sprintIds: [21], ...done('CSE') }),
+      ],
+      [S, C, OLD],
+      // SGCC-1 se terminó dentro del sprint (si no, contaría como ya completada al entrar).
+      { 'SGCC-1': [{ at: '2026-11-08T00:00:00.000Z', field: 'status', from: '10216', to: '10219' }] },
+    ),
+  );
+  const parts = [10, 20].map((id) => sprintMetrics(mdl, mdl.sprintById.get(id)!));
+  const rows = peopleSprintRows(mdl, parts, true);
+  const by = Object.fromEntries(rows.map((r) => [r.id, r.combined]));
+
+  it('suma las actividades de la persona en el sprint elegido de cada proyecto', () => {
+    expect(by.fer.total).toBe(2);
+    expect(by.fer.completed).toBe(1);
+    expect(by.fer.pct).toBe(50);
+    expect(by.fer.parts.map((m) => m.total)).toEqual([1, 1]);
+  });
+
+  it('incluye Sin asignar y a quien no tiene actividades', () => {
+    expect(by.unassigned.total).toBe(1);
+    expect(by.pam.total).toBe(0);
+    expect(by.pam.pct).toBeNull();
+  });
+
+  it('el total de personas coincide con el sprint combinado', () => {
+    expect(rows.reduce((a, r) => a + r.combined.total, 0)).toBe(4);
   });
 });

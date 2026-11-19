@@ -1,7 +1,8 @@
 import type { CategoryCounts } from './categories';
 import { filterUnits, UNASSIGNED, type Filters } from './filters';
 import { completedPct, countByCategory } from './metrics';
-import type { Model, PersonInfo } from './model';
+import type { Model, PersonInfo, Unit } from './model';
+import { combineSprintMetrics, restrictSprintMetrics, type CombinedSprintMetrics, type SprintMetrics } from './sprints';
 
 export interface PersonRow {
   id: string;
@@ -22,36 +23,74 @@ export interface PersonRow {
  *
  * Con `teamOnly`, solo aparecen las personas configuradas y la categoría Sin asignar.
  */
+const assigneeId = (u: Unit) => u.assignee?.accountId ?? UNASSIGNED;
+
+interface PersonHeader {
+  id: string;
+  name: string;
+  role: string | null;
+  focus: boolean;
+  unassigned: boolean;
+}
+
+/** Personas a mostrar (equipo configurado + Sin asignar, y con `teamOnly` false también las de `units`). */
+function personHeaders(model: Model, units: Unit[], teamOnly: boolean): PersonHeader[] {
+  const info = new Map<string, PersonInfo>(model.people.map((p) => [p.accountId, p]));
+  const names = new Map<string, string>();
+  for (const u of units) if (u.assignee) names.set(u.assignee.accountId, u.assignee.displayName);
+  const ids = new Set<string>(model.config.people.map((p) => p.accountId));
+  if (!teamOnly) for (const u of units) ids.add(assigneeId(u));
+  ids.add(UNASSIGNED);
+  return [...ids].map((id) => {
+    const person = info.get(id);
+    return {
+      id,
+      name: id === UNASSIGNED ? 'Sin asignar' : person?.name ?? names.get(id) ?? id,
+      role: person?.role ?? null,
+      focus: person?.focus ?? false,
+      unassigned: id === UNASSIGNED,
+    };
+  });
+}
+
+/** Orden: foco, resto del equipo configurado, otras personas, Sin asignar; luego por carga. */
+function sortPeople<T extends PersonHeader>(model: Model, rows: T[], size: (r: T) => number): T[] {
+  const configuredOrder = new Map(model.config.people.map((p, i) => [p.accountId, i]));
+  const rank = (r: T) => (r.unassigned ? 3 : r.focus ? 0 : configuredOrder.has(r.id) ? 1 : 2);
+  return rows.sort(
+    (a, b) =>
+      rank(a) - rank(b) ||
+      (configuredOrder.get(a.id) ?? 0) - (configuredOrder.get(b.id) ?? 0) ||
+      size(b) - size(a) ||
+      a.name.localeCompare(b.name),
+  );
+}
+
+/**
+ * Carga y avance por responsable actual (campo Assignee de cada UE: la subtarea,
+ * no su historia). El filtro de persona no se aplica aquí: la vista compara personas.
+ *
+ * Con `teamOnly`, solo aparecen las personas configuradas y la categoría Sin asignar.
+ */
 export function peopleRows(model: Model, f: Filters, teamOnly: boolean): PersonRow[] {
   const units = filterUnits(model, f, ['person']);
-  const groups = new Map<string, typeof units>();
+  const groups = new Map<string, Unit[]>();
   for (const u of units) {
-    const id = u.assignee?.accountId ?? UNASSIGNED;
-    const list = groups.get(id) ?? [];
+    const list = groups.get(assigneeId(u)) ?? [];
     list.push(u);
-    groups.set(id, list);
+    groups.set(assigneeId(u), list);
   }
 
-  const info = new Map<string, PersonInfo>(model.people.map((p) => [p.accountId, p]));
-  const ids = new Set<string>(model.config.people.map((p) => p.accountId));
-  if (!teamOnly) for (const id of groups.keys()) ids.add(id);
-  ids.add(UNASSIGNED);
-
-  const rows: PersonRow[] = [...ids].map((id) => {
-    const list = groups.get(id) ?? [];
+  const rows: PersonRow[] = personHeaders(model, units, teamOnly).map((h) => {
+    const list = groups.get(h.id) ?? [];
     const byProject: PersonRow['byProject'] = {};
     for (const p of model.projects) byProject[p.key] = { total: 0, completed: 0 };
     for (const u of list) {
       byProject[u.projectKey].total++;
       if (u.category === 'COMPLETADA') byProject[u.projectKey].completed++;
     }
-    const person = info.get(id);
     return {
-      id,
-      name: id === UNASSIGNED ? 'Sin asignar' : person?.name ?? list[0]?.assignee?.displayName ?? id,
-      role: person?.role ?? null,
-      focus: person?.focus ?? false,
-      unassigned: id === UNASSIGNED,
+      ...h,
       total: list.length,
       counts: countByCategory(list),
       completedPct: completedPct(list),
@@ -59,14 +98,23 @@ export function peopleRows(model: Model, f: Filters, teamOnly: boolean): PersonR
     };
   });
 
-  const configuredOrder = new Map(model.config.people.map((p, i) => [p.accountId, i]));
-  const rank = (r: PersonRow) =>
-    r.unassigned ? 3 : r.focus ? 0 : configuredOrder.has(r.id) ? 1 : 2;
-  return rows.sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      (configuredOrder.get(a.id) ?? 0) - (configuredOrder.get(b.id) ?? 0) ||
-      b.total - a.total ||
-      a.name.localeCompare(b.name),
-  );
+  return sortPeople(model, rows, (r) => r.total);
+}
+
+export interface PersonSprintRow extends PersonHeader {
+  /** Métricas combinadas de la persona en los sprints elegidos (uno por proyecto). */
+  combined: CombinedSprintMetrics;
+}
+
+/**
+ * Estadísticas por persona sobre varios sprints sumados (normalmente uno de cada proyecto).
+ * Usa el responsable actual de cada UE, como el resto de la vista de personas.
+ */
+export function peopleSprintRows(model: Model, parts: SprintMetrics[], teamOnly: boolean): PersonSprintRow[] {
+  const units = parts.flatMap((m) => [...m.scope.map((s) => s.unit), ...m.removed.map((r) => r.unit)]);
+  const rows = personHeaders(model, units, teamOnly).map((h) => ({
+    ...h,
+    combined: combineSprintMetrics(parts.map((m) => restrictSprintMetrics(m, (u) => assigneeId(u) === h.id))),
+  }));
+  return sortPeople(model, rows, (r) => r.combined.total);
 }

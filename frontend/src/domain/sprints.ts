@@ -328,3 +328,15 @@ export function defaultSprintId(sprints: SprintInfo[], projectKey: string): numb
   const own = sprints.filter((s) => s.projectKey === projectKey);
   return (own.find((s) => s.state === 'active') ?? own.filter((s) => s.state !== 'future').at(-1) ?? own.at(-1))?.id ?? null;
 }
+
+/** Las mismas métricas del sprint, limitadas a las unidades que pasan `keep` (p. ej. las de una persona). */
+export function restrictSprintMetrics(m: SprintMetrics, keep: (u: Unit) => boolean): SprintMetrics {
+  return summarize(
+    m.sprint,
+    m.mode,
+    m.refTime,
+    m.scope.filter((s) => keep(s.unit)),
+    m.removed.filter((r) => keep(r.unit)),
+    m.alreadyDone.filter(keep),
+  );
+}

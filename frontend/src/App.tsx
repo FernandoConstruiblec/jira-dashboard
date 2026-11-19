@@ -3,6 +3,7 @@ import { RefreshCw } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, saveToken, UnauthorizedError } from './api';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Badge, Notice } from './components/ui';
 import { SNAPSHOT_KEY, useRefresh, useSnapshot } from './data';
 import { formatDateTime } from './domain/dates';
@@ -120,13 +121,15 @@ function Shell({ model, fetching }: { model: Model; fetching: boolean }) {
 
       {/* Al recargar se mantiene la vista anterior atenuada, sin saltos. */}
       <main className={`transition-opacity ${fetching || refresh.isPending ? 'opacity-60' : ''}`}>
-        <Routes>
-          <Route path="/" element={<GlobalView model={model} />} />
-          <Route path="/sprints" element={<SprintsView model={model} />} />
-          <Route path="/personas" element={<PeopleView model={model} />} />
-          <Route path="/configuracion" element={<ConfigView model={model} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <ErrorBoundary resetKey={location.pathname + location.search}>
+          <Routes>
+            <Route path="/" element={<GlobalView model={model} />} />
+            <Route path="/sprints" element={<SprintsView model={model} />} />
+            <Route path="/personas" element={<PeopleView model={model} />} />
+            <Route path="/configuracion" element={<ConfigView model={model} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
     </div>
   );

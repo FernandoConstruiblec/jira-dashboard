@@ -219,7 +219,10 @@ export function PercentBars({ rows, labelWidth = 120, seriesName = 'Avance' }: {
               position="right"
               content={(props) => {
                 const { x, y, width, height: h, index } = props as { x: number; y: number; width: number; height: number; index: number };
+                // Recharts puede dibujar una vez con índices de los datos anteriores
+                // cuando la lista se acorta: sin esta guarda, la página entera se cae.
                 const d = data[index];
+                if (!d) return null;
                 return (
                   <text x={x + width + 6} y={y + h / 2} dominantBaseline="central" fontSize={11} fill="var(--ink-2)" className="tabular">
                     {d.missing ? 'No calculable' : fmtPct(d.value)}
@@ -281,7 +284,9 @@ export function GroupedBars({ rows, series, unit, labelWidth = 150 }: {
                   position="right"
                   content={(props) => {
                     const { x, y, width, height: h, index } = props as { x: number; y: number; width: number; height: number; index: number };
-                    const raw = (data[index].raw as Record<string, number | null>)[s.key];
+                    const row = data[index];
+                    if (!row) return null; // índice de los datos anteriores (ver PercentBars)
+                    const raw = (row.raw as Record<string, number | null>)[s.key];
                     return (
                       <text x={x + width + 6} y={y + h / 2} dominantBaseline="central" fontSize={11} fill="var(--ink-2)">
                         {raw === null || raw === undefined ? '—' : fmt(raw)}
