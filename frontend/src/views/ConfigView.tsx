@@ -3,7 +3,7 @@ import { Badge, Card, Notice, TableScroll } from '../components/ui';
 import { CATEGORY_LABEL } from '../domain/categories';
 import { formatDate } from '../domain/dates';
 import type { Model } from '../domain/model';
-import { fmtInt } from '../format';
+import { fmtInt, plural } from '../format';
 
 const METHOD: Record<string, string> = {
   bulk: 'API masiva de Jira',
@@ -102,6 +102,13 @@ export function ConfigView({ model }: { model: Model }) {
               Total fuera del dashboard: {fmtInt(model.excluded.epics)} épicos, {fmtInt(model.excluded.sprints)} sprints y{' '}
               {fmtInt(model.excluded.issues)} incidencias.
             </li>
+            {model.metricsFilterActive && (
+              <li className="text-xs text-ink-2">
+                Además, {plural(model.excluded.otherAssignees, 'actividad queda fuera', 'actividades quedan fuera')} de las métricas
+                por estar asignada{model.excluded.otherAssignees === 1 ? '' : 's'} a otras personas
+                {model.countsUnassigned ? '' : ' o sin responsable'}.
+              </li>
+            )}
           </ul>
         </Card>
 
@@ -123,6 +130,33 @@ export function ConfigView({ model }: { model: Model }) {
             </dd>
             <dt className="text-ink-2">Equipo</dt>
             <dd>{cfg.people.map((p) => `${p.name}${p.role ? ` (${p.role})` : ''}`).join(', ')}</dd>
+            <dt className="text-ink-2">Cuentan en las métricas</dt>
+            <dd>
+              {model.metricsFilterActive ? (
+                <>
+                  {model.metricsPeople.map((p) => p.name).join(', ')}
+                  {model.countsUnassigned ? ', y las actividades sin asignar' : '; las actividades sin asignar no cuentan'}{' '}
+                  <span className="text-ink-2">
+                    (<code>includeInMetrics</code>, <code>includeUnassigned</code>: {cfg.includeUnassigned ? 'sí' : 'no'})
+                  </span>
+                </>
+              ) : (
+                <>
+                  Todas las personas <span className="text-ink-2">(nadie tiene <code>includeInMetrics</code>)</span>
+                </>
+              )}
+            </dd>
+            <dt className="text-ink-2">Restricciones</dt>
+            <dd>
+              {cfg.restrictionIssueTypes?.length ? (
+                <>
+                  Tipos {cfg.restrictionIssueTypes.map((t) => `«${t}»`).join(', ')}: no son actividades del equipo y se
+                  listan en la vista Restricciones ({fmtInt(model.restrictions.length)} registradas).
+                </>
+              ) : (
+                <Badge tone="warn">Sin tipos configurados</Badge>
+              )}
+            </dd>
           </dl>
         </Card>
       </div>

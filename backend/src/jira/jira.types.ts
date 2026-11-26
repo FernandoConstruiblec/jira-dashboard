@@ -13,7 +13,15 @@ export interface RawIssue {
     created?: string;
     duedate?: string | null;
     statuscategorychangedate?: string | null;
+    issuelinks?: RawIssueLink[];
   };
+}
+
+export interface RawIssueLink {
+  id?: string;
+  type?: { id?: string; name?: string; inward?: string; outward?: string };
+  inwardIssue?: { id?: string; key?: string };
+  outwardIssue?: { id?: string; key?: string };
 }
 
 export interface RawSprint {

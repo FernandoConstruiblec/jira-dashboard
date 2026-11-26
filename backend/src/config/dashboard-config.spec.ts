@@ -52,6 +52,45 @@ describe('feriados', () => {
   });
 });
 
+describe('métricas y restricciones', () => {
+  const base = { projects: [{ key: 'A', label: 'A', boardId: 1 }], statusMap: {}, fields: { sprint: 'x', startDate: 'y' } };
+
+  it('usa valores por defecto cuando no se indican', () => {
+    const cfg = validateConfig(base);
+    expect(cfg.includeUnassigned).toBe(true);
+    expect(cfg.restrictionIssueTypes).toEqual(['Restricciones', 'Restricción']);
+  });
+
+  it('conserva los valores indicados', () => {
+    const cfg = validateConfig({
+      ...base,
+      includeUnassigned: false,
+      restrictionIssueTypes: ['Bloqueo'],
+      people: [{ accountId: 'a1', includeInMetrics: true }],
+    });
+    expect(cfg.includeUnassigned).toBe(false);
+    expect(cfg.restrictionIssueTypes).toEqual(['Bloqueo']);
+    expect(cfg.people[0].includeInMetrics).toBe(true);
+  });
+
+  it('rechaza includeUnassigned que no sea booleano', () => {
+    expect(() => validateConfig({ ...base, includeUnassigned: 'sí' })).toThrow(/includeUnassigned/);
+  });
+
+  it('rechaza restrictionIssueTypes que no sea una lista de textos no vacíos', () => {
+    expect(() => validateConfig({ ...base, restrictionIssueTypes: 'Restricciones' })).toThrow(/restrictionIssueTypes/);
+    expect(() => validateConfig({ ...base, restrictionIssueTypes: ['Restricciones', ' '] })).toThrow(
+      /restrictionIssueTypes/,
+    );
+  });
+
+  it('rechaza includeInMetrics que no sea booleano', () => {
+    expect(() => validateConfig({ ...base, people: [{ accountId: 'a1', includeInMetrics: 1 }] })).toThrow(
+      /people\[0\]\.includeInMetrics/,
+    );
+  });
+});
+
 describe('contrato backend/frontend', () => {
   it('las dos copias de contract son idénticas', () => {
     const back = readFileSync(join(__dirname, '../contract/snapshot.ts'), 'utf8');

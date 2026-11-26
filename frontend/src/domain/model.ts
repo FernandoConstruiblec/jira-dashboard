@@ -2,6 +2,7 @@ import { categorize, type UnitCategory } from './categories';
 import type {
   ChangeEvent,
   DashboardConfig,
+  IssueLinkRef,
   PersonConfig,
   Snapshot,
   SnapshotIssue,
@@ -15,6 +16,9 @@ import { durationDays } from './dates';
  * - Una historia/tarea/error con subtareas aporta sus subtareas (el padre no cuenta).
  * - Una historia/tarea/error sin subtareas es su propia UE.
  * - Los épicos nunca son UE.
+ * - Las restricciones (`restrictionIssueTypes`) nunca son UE ni cuentan como subtareas.
+ * - Con personas en includeInMetrics, solo las UE de esas personas (y sin asignar, con
+ *   includeUnassigned) entran al modelo.
  */
 export interface Unit {
   key: string;
@@ -70,6 +74,45 @@ export interface PersonInfo {
   configured: boolean;
 }
 
+/** Incidencia a la que afecta una restricción (su padre o la que "bloquea"). */
+export interface RestrictedItem {
+  key: string;
+  /** null si la incidencia no está en los datos descargados (p. ej. otro proyecto). */
+  summary: string | null;
+  typeName: string | null;
+  statusName: string | null;
+  category: UnitCategory | null;
+  epicKey: string | null;
+  assignee: { accountId: string; displayName: string } | null;
+  /** Cómo se relaciona: la restricción es su subtarea o la vincula con "bloquea". */
+  via: 'padre' | 'vinculo';
+}
+
+/**
+ * Restricción: impedimento externo registrado en Jira con un tipo de
+ * `restrictionIssueTypes`. No es una UE ni cuenta en el avance de nadie.
+ */
+export interface Restriction {
+  key: string;
+  summary: string;
+  projectKey: string;
+  statusId: string;
+  statusName: string;
+  category: UnitCategory;
+  assignee: { accountId: string; displayName: string } | null;
+  created: number;
+  statusCategoryChanged: number | null;
+  /** YYYY-MM-DD */
+  dueDate: string | null;
+  restricts: RestrictedItem[];
+  /** Épico de lo restringido (el primero, si hay varios). */
+  epicKey: string | null;
+  /** Todos los épicos de lo restringido, sin repetir. */
+  epicKeys: string[];
+  /** Heredados del padre, como las subtareas. */
+  sprintIds: number[];
+}
+
 export interface UnmappedStatus {
   projectKey: string;
   statusId: string;
@@ -96,7 +139,23 @@ export interface Model {
   history: Map<string, TimedEvent[]> | null;
   historyInfo: Snapshot['history'];
   people: PersonInfo[];
-  excluded: { issues: number; epics: number; sprints: number };
+  /**
+   * true si alguna persona tiene includeInMetrics: solo sus UE (y las sin asignar,
+   * con includeUnassigned) entran al dashboard.
+   */
+  metricsFilterActive: boolean;
+  /** Si las UE sin responsable entran a los cálculos. */
+  countsUnassigned: boolean;
+  /** Personas cuyas UE se cuentan (con el filtro inactivo, todas las de `people`). */
+  metricsPeople: PersonInfo[];
+  restrictions: Restriction[];
+  excluded: {
+    issues: number;
+    epics: number;
+    sprints: number;
+    /** UE que quedan fuera por ser de otras personas (o sin asignar, sin includeUnassigned). */
+    otherAssignees: number;
+  };
   unmappedStatuses: UnmappedStatus[];
   warnings: string[];
 }
@@ -120,6 +179,19 @@ function durationIssue(start: string | null, end: string | null, duration: numbe
 
 const ts = (iso: string | null): number | null => (iso ? Date.parse(iso) : null);
 
+/** Minúsculas, sin tildes ni espacios sobrantes: "Restricción" = "restriccion". */
+export function normalizeName(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
+
+/** Vínculo saliente de tipo "Blocks" ("esta incidencia bloquea a…"). */
+function isBlocksOutward(link: IssueLinkRef): boolean {
+  if (link.direction !== 'outward') return false;
+  const type = normalizeName(link.type);
+  const label = normalizeName(link.label);
+  return type === 'blocks' || type === 'bloquea' || label === 'blocks' || label === 'bloquea';
+}
+
 export function buildModel(snapshot: Snapshot): Model {
   const config = snapshot.config;
   const issueByKey = new Map(snapshot.issues.map((i) => [i.key, i]));
@@ -136,10 +208,16 @@ export function buildModel(snapshot: Snapshot): Model {
     sprints.push({ ...s, projectLabel: projectLabel.get(s.projectKey)! });
   }
 
+  // --- Restricciones (tipos configurados) -----------------------------------
+  const restrictionTypes = new Set((config.restrictionIssueTypes ?? []).map(normalizeName));
+  const isRestriction = (i: SnapshotIssue) => i.level !== 'epic' && restrictionTypes.has(normalizeName(i.typeName));
+
   // --- Jerarquía ------------------------------------------------------------
+  // Las restricciones no cuentan como subtareas: una historia cuyas únicas hijas
+  // son restricciones es su propia UE.
   const childrenOf = new Map<string, SnapshotIssue[]>();
   for (const i of snapshot.issues) {
-    if (i.level === 'subtask' && i.parentKey) {
+    if (i.level === 'subtask' && i.parentKey && !isRestriction(i)) {
       const list = childrenOf.get(i.parentKey) ?? [];
       list.push(i);
       childrenOf.set(i.parentKey, list);
@@ -175,9 +253,21 @@ export function buildModel(snapshot: Snapshot): Model {
     return false;
   };
 
+  // --- Personas incluidas en las métricas ------------------------------------
+  const metricsIds = new Set(config.people.filter((p) => p.includeInMetrics).map((p) => p.accountId));
+  const metricsFilterActive = metricsIds.size > 0;
+  const countsUnassigned = !metricsFilterActive || (config.includeUnassigned ?? true);
+  const counts = (u: Unit) =>
+    !metricsFilterActive || (u.assignee ? metricsIds.has(u.assignee.accountId) : countsUnassigned);
+
   // --- Unidades de ejecución ----------------------------------------------
   const units: Unit[] = [];
   let excludedIssues = 0;
+  let otherAssignees = 0;
+  const addUnit = (u: Unit) => {
+    if (counts(u)) units.push(u);
+    else otherAssignees++;
+  };
 
   const toUnit = (issue: SnapshotIssue, epicKey: string | null, membership: SnapshotIssue): Unit => ({
     key: issue.key,
@@ -199,27 +289,79 @@ export function buildModel(snapshot: Snapshot): Model {
   });
 
   for (const issue of snapshot.issues) {
-    if (issue.level !== 'standard') continue;
+    if (issue.level !== 'standard' || isRestriction(issue)) continue;
     const epicKey = epicOf(issue);
     const subtasks = childrenOf.get(issue.key) ?? [];
     if (isExcluded(issue, epicKey)) {
       excludedIssues += 1 + subtasks.length;
       continue;
     }
-    if (subtasks.length === 0) units.push(toUnit(issue, epicKey, issue));
-    else for (const st of subtasks) units.push(toUnit(st, epicKey, issue));
+    if (subtasks.length === 0) addUnit(toUnit(issue, epicKey, issue));
+    else for (const st of subtasks) addUnit(toUnit(st, epicKey, issue));
   }
 
   // Subtareas cuyo padre no se descargó (no debería ocurrir): se cuentan solas.
   for (const issue of snapshot.issues) {
-    if (issue.level !== 'subtask') continue;
+    if (issue.level !== 'subtask' || isRestriction(issue)) continue;
     if (issue.parentKey && issueByKey.has(issue.parentKey)) continue;
     if (isExcluded(issue, null)) {
       excludedIssues++;
       continue;
     }
-    units.push(toUnit(issue, null, issue));
+    addUnit(toUnit(issue, null, issue));
   }
+
+  // --- Restricciones --------------------------------------------------------
+  // No pasan por el filtro de personas: son externas y se muestran todas.
+  const restrictions: Restriction[] = [];
+  const restrictedItem = (key: string, via: RestrictedItem['via']): RestrictedItem => {
+    const target = issueByKey.get(key);
+    if (!target) return { key, summary: null, typeName: null, statusName: null, category: null, epicKey: null, assignee: null, via };
+    return {
+      key,
+      summary: target.summary,
+      typeName: target.typeName,
+      statusName: target.statusName,
+      category: categorize(target.statusId, config),
+      epicKey: target.level === 'epic' ? target.key : epicOf(target),
+      assignee: target.assignee,
+      via,
+    };
+  };
+  for (const issue of snapshot.issues) {
+    if (!isRestriction(issue)) continue;
+    const parent = issue.level === 'subtask' && issue.parentKey ? issueByKey.get(issue.parentKey) : undefined;
+    const restricts: RestrictedItem[] = [];
+    if (parent) restricts.push(restrictedItem(parent.key, 'padre'));
+    for (const link of issue.links ?? []) {
+      if (!isBlocksOutward(link) || restricts.some((r) => r.key === link.key)) continue;
+      restricts.push(restrictedItem(link.key, 'vinculo'));
+    }
+    const epicKeys = [...new Set(restricts.map((r) => r.epicKey).filter((k): k is string => k !== null))];
+    const epicKey = parent ? epicOf(issue) : epicKeys[0] ?? null;
+    if (isExcluded(issue, epicKey) || (!parent && epicKeys.length > 0 && epicKeys.every((k) => excludedEpics.has(k)))) {
+      excludedIssues++;
+      continue;
+    }
+    const membership = parent ?? issue;
+    restrictions.push({
+      key: issue.key,
+      summary: issue.summary,
+      projectKey: issue.projectKey,
+      statusId: issue.statusId,
+      statusName: issue.statusName,
+      category: categorize(issue.statusId, config),
+      assignee: issue.assignee,
+      created: Date.parse(issue.created),
+      statusCategoryChanged: ts(issue.statusCategoryChanged),
+      dueDate: issue.dueDate,
+      restricts,
+      epicKey,
+      epicKeys: epicKey && !epicKeys.includes(epicKey) ? [epicKey, ...epicKeys] : epicKeys,
+      sprintIds: membership.sprintIds.filter((id) => !excludedSprintIds.has(id)),
+    });
+  }
+  restrictions.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
 
   units.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   const unitByKey = new Map(units.map((u) => [u.key, u]));
@@ -310,10 +452,15 @@ export function buildModel(snapshot: Snapshot): Model {
     history,
     historyInfo: snapshot.history,
     people: [...people.values()],
+    metricsFilterActive,
+    countsUnassigned,
+    metricsPeople: [...people.values()].filter((p) => !metricsFilterActive || metricsIds.has(p.accountId)),
+    restrictions,
     excluded: {
       issues: excludedIssues,
       epics: snapshot.issues.filter((i) => i.level === 'epic' && excludedEpics.has(i.key)).length,
       sprints: excludedSprintIds.size,
+      otherAssignees,
     },
     unmappedStatuses: [...unmapped.values()],
     warnings: snapshot.warnings,

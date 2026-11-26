@@ -11,6 +11,7 @@ import type { Model } from './domain/model';
 import { ConfigView } from './views/ConfigView';
 import { GlobalView } from './views/GlobalView';
 import { PeopleView } from './views/PeopleView';
+import { RestrictionsView } from './views/RestrictionsView';
 import { SprintsView } from './views/SprintsView';
 
 function Login({ onDone }: { onDone: () => void }) {
@@ -37,7 +38,7 @@ function Login({ onDone }: { onDone: () => void }) {
     <div className="flex min-h-screen items-center justify-center px-4">
       <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-xl border border-line bg-surface p-6">
         <div>
-          <h1 className="text-lg font-semibold">Seguimiento SGCC y Prototipo</h1>
+          <h1 className="text-lg font-semibold">Equipo GDGI - Dashboards Jira</h1>
           <p className="text-sm text-ink-2">Ingresa la contraseña del equipo.</p>
         </div>
         <input
@@ -61,6 +62,7 @@ const NAV = [
   { to: '/', label: 'Avance global' },
   { to: '/sprints', label: 'Sprints' },
   { to: '/personas', label: 'Personas' },
+  { to: '/restricciones', label: 'Restricciones' },
   { to: '/configuracion', label: 'Configuración' },
 ];
 
@@ -73,7 +75,7 @@ function Shell({ model, fetching }: { model: Model; fetching: boolean }) {
     <div className="mx-auto max-w-[1400px] px-4 pb-10 sm:px-6">
       <header className="flex flex-wrap items-center justify-between gap-3 py-4">
         <div>
-          <h1 className="text-lg font-semibold text-ink">Seguimiento de proyectos</h1>
+          <h1 className="text-lg font-semibold text-ink">Equipo GDGI - Dashboards Jira</h1>
           <p className="text-xs text-ink-2">
             {model.projects.map((p) => (p.label === p.key ? p.label : `${p.label} (${p.key})`)).join(' y ')} · mismo equipo
           </p>
@@ -126,6 +128,7 @@ function Shell({ model, fetching }: { model: Model; fetching: boolean }) {
             <Route path="/" element={<GlobalView model={model} />} />
             <Route path="/sprints" element={<SprintsView model={model} />} />
             <Route path="/personas" element={<PeopleView model={model} />} />
+            <Route path="/restricciones" element={<RestrictionsView model={model} />} />
             <Route path="/configuracion" element={<ConfigView model={model} />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

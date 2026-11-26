@@ -28,6 +28,11 @@ export interface PersonConfig {
   role?: string;
   /** Personas destacadas en la vista por persona. */
   focus?: boolean;
+  /**
+   * Si es true, sus actividades entran en los cálculos del dashboard. Cuando ninguna
+   * persona lo tiene, se cuentan todas (comportamiento anterior).
+   */
+  includeInMetrics?: boolean;
 }
 
 /** Día no laborable que se descuenta de la duración en días hábiles. */
@@ -46,6 +51,16 @@ export interface DashboardConfig {
   fields: { sprint: string; startDate: string };
   duration: { mode: 'businessDays' | 'calendarDays'; holidays: Holiday[] };
   people: PersonConfig[];
+  /**
+   * Las actividades sin responsable entran en los cálculos. Solo aplica cuando
+   * alguna persona tiene includeInMetrics.
+   */
+  includeUnassigned: boolean;
+  /**
+   * Tipos de incidencia (nombre, sin distinguir mayúsculas ni tildes) que son
+   * restricciones externas: no son UE y se muestran aparte.
+   */
+  restrictionIssueTypes: string[];
 }
 
 export type IssueLevel = 'epic' | 'standard' | 'subtask' | 'other';
@@ -70,6 +85,21 @@ export interface SnapshotIssue {
   /** YYYY-MM-DD */
   dueDate: string | null;
   sprintIds: number[];
+  /** Vínculos con otras incidencias (p. ej. "Blocks"). */
+  links: IssueLinkRef[];
+}
+
+export interface IssueLinkRef {
+  /** Nombre del tipo de vínculo en Jira (p. ej. "Blocks"). */
+  type: string;
+  /**
+   * outward: esta incidencia <outward> a la otra (p. ej. "blocks").
+   * inward: esta incidencia <inward> por la otra (p. ej. "is blocked by").
+   */
+  direction: 'inward' | 'outward';
+  /** Texto del vínculo en Jira desde esta incidencia ("blocks", "is blocked by"). */
+  label: string;
+  key: string;
 }
 
 export interface SnapshotSprint {

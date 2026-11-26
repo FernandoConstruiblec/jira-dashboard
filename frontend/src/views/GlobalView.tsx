@@ -6,7 +6,9 @@ import { Badge, Card, Kpi, Notice, NotComputable, ProgressBar, Swatch, TableScro
 import { useFilters } from '../data';
 import { CATEGORY_LABEL, visibleCategories } from '../domain/categories';
 import { formatDate } from '../domain/dates';
-import { epicRows, overview, projectRows, type EpicRow } from '../domain/metrics';
+import { EMPTY_FILTERS } from '../domain/filters';
+import { epicRows, overview, projectRows, weightedProgress, type EpicRow } from '../domain/metrics';
+import { expectedProgress } from '../domain/schedule';
 import type { Model } from '../domain/model';
 import { fmtDec, fmtInt, fmtPct, plural } from '../format';
 import { CATEGORY_COLOR, projectColor } from '../theme';
@@ -51,6 +53,87 @@ const DURATION_ISSUE: Record<string, string> = {
   'fechas-invertidas': 'vencimiento anterior al inicio',
 };
 
+/** Proyecto cuyo avance ponderado por duración de épicos se muestra destacado. */
+const SCHEDULE_PROJECT = 'SGCC';
+
+/**
+ * Avance del SGCC ponderado por la duración de sus épicos, comparado con lo que ya
+ * debería llevarse según el calendario de esos mismos épicos. Siempre sobre el proyecto
+ * completo: los filtros de persona, estado y épico no lo cambian.
+ */
+function ScheduleProgressCard({ model }: { model: Model }) {
+  const project = model.projects.find((p) => p.key === SCHEDULE_PROJECT);
+  if (!project) return null;
+  const f = { ...EMPTY_FILTERS, project: project.key };
+  const w = weightedProgress(model, f);
+  const e = expectedProgress(model, f);
+  const unit = model.config.duration.mode === 'businessDays' ? 'días hábiles' : 'días';
+  const gap = w.pct !== null && e.pct !== null ? w.pct - e.pct : null;
+  const color = projectColor(project.key);
+
+  return (
+    <Card
+      className="lg:col-span-2"
+      title={`Avance del ${project.label} por duración de épicos`}
+      subtitle="Cada épico pesa según sus días planificados (fecha de inicio a vencimiento) y los reparte entre sus actividades."
+      actions={<Badge tone="accent">Ponderación provisional</Badge>}
+    >
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-end">
+        <div>
+          <div className="text-xs text-ink-2">Avance real ponderado</div>
+          <div className="mb-3 text-5xl font-semibold text-ink">{w.pct === null ? <NotComputable reason={w.reason} /> : fmtPct(w.pct)}</div>
+          <ProgressBar value={w.pct} label={`Avance ponderado de ${project.label}`} color={color} />
+          {w.pct !== null && (
+            <p className="mt-2 text-xs text-ink-2">
+              {fmtDec(w.completedWeight)} de {fmtDec(w.totalWeight)} {unit} ponderados, en {plural(w.epicsCounted, 'épico', 'épicos')}.
+            </p>
+          )}
+        </div>
+        <div>
+          <div className="text-xs text-ink-2">Esperado a la fecha según el calendario de los épicos</div>
+          <div className="mb-3 flex items-baseline gap-3">
+            <span className="text-3xl font-semibold text-ink">{fmtPct(e.pct)}</span>
+            {gap !== null && (
+              <Badge tone={gap < -5 ? 'warn' : 'neutral'}>
+                {Math.abs(gap) < 0.05
+                  ? 'Al día'
+                  : `${gap > 0 ? 'Adelantado' : 'Atrasado'} ${fmtDec(Math.abs(gap))} puntos`}
+              </Badge>
+            )}
+          </div>
+          <ProgressBar value={e.pct} label={`Avance esperado de ${project.label}`} color="var(--ink-2)" />
+          {e.pct !== null && (
+            <p className="mt-2 text-xs text-ink-2">
+              Han transcurrido {fmtDec(e.elapsedDays)} de {fmtDec(e.totalDays)} {unit} planificados (hasta ayer).
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="mt-3 space-y-2">
+        {w.pct === null && w.reason && <Notice tone="warn">{w.reason}</Notice>}
+        {w.epicsWithoutDuration.length > 0 && (
+          <Notice tone="warn">
+            {plural(w.epicsWithoutDuration.length, 'épico queda', 'épicos quedan')} fuera por no tener fecha de inicio y de
+            vencimiento: {w.epicsWithoutDuration.map((x) => x.key).join(', ')}.
+          </Notice>
+        )}
+        {w.epicsPendingDecomposition.length > 0 && (
+          <Notice>
+            {plural(w.epicsPendingDecomposition.length, 'épico aún no tiene', 'épicos aún no tienen')} actividades; su duración
+            cuenta con 0 % de avance: {w.epicsPendingDecomposition.map((x) => x.key).join(', ')}.
+          </Notice>
+        )}
+        {w.unitsWithoutEpic > 0 && (
+          <Notice>
+            {plural(w.unitsWithoutEpic, 'actividad sin épico se cuenta', 'actividades sin épico se cuentan')} en las cantidades,
+            pero no tiene peso de duración.
+          </Notice>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function GlobalView({ model }: { model: Model }) {
   const { filters } = useFilters();
   const o = overview(model, filters);
@@ -73,6 +156,7 @@ export function GlobalView({ model }: { model: Model }) {
 
       {/* Indicadores principales -------------------------------------------- */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {(!filters.project || filters.project === SCHEDULE_PROJECT) && <ScheduleProgressCard model={model} />}
         {SHOW_WEIGHTED_COLS && (
         <Card
           title="Avance ponderado por duración"

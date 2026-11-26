@@ -66,7 +66,22 @@ export function validateConfig(raw: unknown): DashboardConfig {
 
   (c.people ?? []).forEach((p, i) => {
     if (!p?.accountId) errors.push(`people[${i}].accountId es obligatorio.`);
+    if (p?.includeInMetrics !== undefined && typeof p.includeInMetrics !== 'boolean')
+      errors.push(`people[${i}].includeInMetrics debe ser true o false.`);
   });
+
+  const includeUnassigned = c.includeUnassigned ?? true;
+  if (typeof includeUnassigned !== 'boolean') {
+    errors.push('"includeUnassigned" debe ser true o false.');
+  }
+
+  const restrictionIssueTypes = c.restrictionIssueTypes ?? ['Restricciones', 'Restricción'];
+  if (
+    !Array.isArray(restrictionIssueTypes) ||
+    restrictionIssueTypes.some((t) => typeof t !== 'string' || t.trim() === '')
+  ) {
+    errors.push('"restrictionIssueTypes" debe ser una lista de nombres de tipo de incidencia no vacíos.');
+  }
 
   if (errors.length) {
     throw new ConfigError(`Configuración inválida:\n- ${errors.join('\n- ')}`);
@@ -79,6 +94,8 @@ export function validateConfig(raw: unknown): DashboardConfig {
     fields: c.fields!,
     duration: { mode, holidays },
     people: c.people ?? [],
+    includeUnassigned,
+    restrictionIssueTypes,
   };
 }
 

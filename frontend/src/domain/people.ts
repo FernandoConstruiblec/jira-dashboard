@@ -33,14 +33,24 @@ interface PersonHeader {
   unassigned: boolean;
 }
 
-/** Personas a mostrar (equipo configurado + Sin asignar, y con `teamOnly` false también las de `units`). */
+/**
+ * Personas a mostrar. Con personas marcadas con includeInMetrics, solo ellas (y Sin
+ * asignar si cuenta), y `teamOnly` no aplica. Si no, equipo configurado + Sin asignar,
+ * y con `teamOnly` false también las de `units`.
+ */
 function personHeaders(model: Model, units: Unit[], teamOnly: boolean): PersonHeader[] {
   const info = new Map<string, PersonInfo>(model.people.map((p) => [p.accountId, p]));
   const names = new Map<string, string>();
   for (const u of units) if (u.assignee) names.set(u.assignee.accountId, u.assignee.displayName);
-  const ids = new Set<string>(model.config.people.map((p) => p.accountId));
-  if (!teamOnly) for (const u of units) ids.add(assigneeId(u));
-  ids.add(UNASSIGNED);
+  const ids = new Set<string>();
+  if (model.metricsFilterActive) {
+    model.metricsPeople.forEach((p) => ids.add(p.accountId));
+    if (model.countsUnassigned) ids.add(UNASSIGNED);
+  } else {
+    model.config.people.forEach((p) => ids.add(p.accountId));
+    if (!teamOnly) for (const u of units) ids.add(assigneeId(u));
+    ids.add(UNASSIGNED);
+  }
   return [...ids].map((id) => {
     const person = info.get(id);
     return {
@@ -71,6 +81,7 @@ function sortPeople<T extends PersonHeader>(model: Model, rows: T[], size: (r: T
  * no su historia). El filtro de persona no se aplica aquí: la vista compara personas.
  *
  * Con `teamOnly`, solo aparecen las personas configuradas y la categoría Sin asignar.
+ * Si hay personas con includeInMetrics, solo aparecen ellas (y Sin asignar si cuenta).
  */
 export function peopleRows(model: Model, f: Filters, teamOnly: boolean): PersonRow[] {
   const units = filterUnits(model, f, ['person']);

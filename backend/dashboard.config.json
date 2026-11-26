@@ -147,18 +147,25 @@
       "accountId": "712020:d77a9b11-fa63-4f95-ad8c-6fa3bd74be9c",
       "name": "Fernando Nagua",
       "role": "Desarrollador",
-      "focus": true
+      "focus": true,
+      "includeInMetrics": true
     },
     {
       "accountId": "712020:15d0f253-65ca-4f63-a8d1-146fdce493fa",
       "name": "Angel Pastaz",
       "role": "Desarrollador",
-      "focus": true
+      "focus": true,
+      "includeInMetrics": true
     },
     {
       "accountId": "712020:224e0858-0ba9-4dab-9960-61f9c8e73110",
       "name": "Pamela Calo",
       "role": "Scrum Master"
     }
+  ],
+  "includeUnassigned": true,
+  "restrictionIssueTypes": [
+    "Restricciones",
+    "Restricción"
   ]
 }

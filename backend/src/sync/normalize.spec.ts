@@ -1,6 +1,13 @@
 import { validateConfig } from '../config/dashboard-config';
 import type { RawDump, RawIssue } from '../jira/jira.types';
-import { buildSnapshot, issueLevel, normalizeChangelog, normalizeIssue, toIsoUtc } from './normalize';
+import {
+  buildSnapshot,
+  issueFields,
+  issueLevel,
+  normalizeChangelog,
+  normalizeIssue,
+  toIsoUtc,
+} from './normalize';
 
 const cfg = validateConfig({
   projects: [
@@ -83,6 +90,38 @@ describe('normalizeIssue', () => {
     expect(issue.dueDate).toBeNull();
     expect(issue.assignee).toBeNull();
     expect(issue.sprintIds).toEqual([]);
+    expect(issue.links).toEqual([]);
+  });
+
+  it('pide los vínculos a Jira', () => {
+    expect(issueFields(cfg)).toContain('issuelinks');
+  });
+
+  it('convierte los vínculos de Jira según su dirección', () => {
+    const blocks = { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' };
+    const issue = normalizeIssue(
+      raw('SGCC-2', {
+        issuelinks: [
+          { id: '1', type: blocks, outwardIssue: { key: 'SGCC-3' } },
+          { id: '2', type: blocks, inwardIssue: { key: 'CSE-4' } },
+        ],
+      }),
+      cfg,
+    );
+    expect(issue.links).toEqual([
+      { type: 'Blocks', direction: 'outward', label: 'blocks', key: 'SGCC-3' },
+      { type: 'Blocks', direction: 'inward', label: 'is blocked by', key: 'CSE-4' },
+    ]);
+  });
+
+  it('ignora vínculos inválidos o sin incidencia', () => {
+    const invalid = normalizeIssue(raw('SGCC-5', { issuelinks: 'x' as never }), cfg);
+    expect(invalid.links).toEqual([]);
+    const partial = normalizeIssue(
+      raw('SGCC-6', { issuelinks: [null as never, { type: { name: 'Relates' } }] }),
+      cfg,
+    );
+    expect(partial.links).toEqual([]);
   });
 });
 

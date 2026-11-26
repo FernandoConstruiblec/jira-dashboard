@@ -3,10 +3,10 @@ import { EMPTY_FILTERS } from './filters';
 import { buildModel } from './model';
 import { peopleRows, peopleSprintRows } from './people';
 import { sprintMetrics } from './sprints';
-import { ANGEL, done, FERNANDO, issue, OTRO, PAMELA, snapshot, sprint } from './testkit';
+import { ANGEL, configAllPeople, done, FERNANDO, issue, OTRO, PAMELA, snapshot, sprint } from './testkit';
 
-const model = buildModel(
-  snapshot([
+const issues = [
+
     // La historia está asignada a Pamela, pero las UE son sus subtareas.
     issue({ key: 'CSE-714', assignee: PAMELA }),
     issue({ key: 'CSE-715', level: 'subtask', parentKey: 'CSE-714', assignee: FERNANDO, ...done('CSE') }),
@@ -14,8 +14,10 @@ const model = buildModel(
     issue({ key: 'SGCC-7', assignee: FERNANDO }),
     issue({ key: 'SGCC-8' }),
     issue({ key: 'CSE-1', assignee: OTRO, ...done('CSE') }),
-  ]),
-);
+];
+
+// Sin nadie en includeInMetrics: se cuentan todas las personas (comportamiento anterior).
+const model = buildModel(snapshot(issues, [], {}, undefined, configAllPeople));
 
 describe('avance por persona', () => {
   it('usa el responsable de cada UE y no el de la historia padre', () => {
@@ -83,13 +85,44 @@ describe('personas en sprints combinados', () => {
     expect(by.fer.parts.map((m) => m.total)).toEqual([1, 1]);
   });
 
-  it('incluye Sin asignar y a quien no tiene actividades', () => {
+  it('incluye Sin asignar y solo a las personas que cuentan en las métricas', () => {
     expect(by.unassigned.total).toBe(1);
-    expect(by.pam.total).toBe(0);
-    expect(by.pam.pct).toBeNull();
+    expect(rows.map((r) => r.id)).toEqual(['fer', 'ang', 'unassigned']);
+  });
+
+  it('sin includeInMetrics incluye también a quien no tiene actividades', () => {
+    const all = buildModel(snapshot([], [S, C, OLD], {}, undefined, configAllPeople));
+    const empty = peopleSprintRows(all, [10, 20].map((id) => sprintMetrics(all, all.sprintById.get(id)!)), true);
+    const pam = empty.find((r) => r.id === 'pam')!;
+    expect(pam.combined.total).toBe(0);
+    expect(pam.combined.pct).toBeNull();
   });
 
   it('el total de personas coincide con el sprint combinado', () => {
     expect(rows.reduce((a, r) => a + r.combined.total, 0)).toBe(4);
+  });
+});
+
+describe('personas incluidas en las métricas', () => {
+  // La configuración de prueba marca a Fernando y Angel con includeInMetrics.
+  const filtered = buildModel(snapshot(issues));
+
+  it('solo muestra a las personas incluidas y Sin asignar, aunque se pida ver a todos', () => {
+    expect(peopleRows(filtered, EMPTY_FILTERS, false).map((r) => r.id)).toEqual(['fer', 'ang', 'unassigned']);
+    expect(peopleRows(filtered, EMPTY_FILTERS, true).map((r) => r.id)).toEqual(['fer', 'ang', 'unassigned']);
+  });
+
+  it('el total por persona sigue cuadrando con las UE contadas', () => {
+    const rows = peopleRows(filtered, EMPTY_FILTERS, false);
+    expect(rows.reduce((a, r) => a + r.total, 0)).toBe(filtered.units.length);
+    expect(filtered.units.length).toBe(4);
+  });
+
+  it('sin includeUnassigned no aparece la fila Sin asignar', () => {
+    const snap = snapshot(issues);
+    snap.config = { ...snap.config, includeUnassigned: false };
+    const m = buildModel(snap);
+    expect(peopleRows(m, EMPTY_FILTERS, false).map((r) => r.id)).toEqual(['fer', 'ang']);
+    expect(m.excluded.otherAssignees).toBe(2);
   });
 });

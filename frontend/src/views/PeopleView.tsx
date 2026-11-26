@@ -65,13 +65,18 @@ export function PeopleView({ model }: { model: Model }) {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ModeTabs mode={mode} onChange={setMode} />
-        <label className="flex items-center gap-2 text-sm text-ink-2">
-          <input type="checkbox" checked={teamOnly} onChange={(e) => setTeamOnly(e.target.checked)} />
-          Solo el equipo configurado
-        </label>
+        {/* Con personas incluidas en las métricas, el dashboard ya solo tiene sus actividades. */}
+        {!model.metricsFilterActive && (
+          <label className="flex items-center gap-2 text-sm text-ink-2">
+            <input type="checkbox" checked={teamOnly} onChange={(e) => setTeamOnly(e.target.checked)} />
+            Solo el equipo configurado
+          </label>
+        )}
       </div>
       <p className="text-xs text-ink-2">
         Responsable = campo Assignee actual de cada actividad (la subtarea, no su historia).{' '}
+        {model.metricsFilterActive &&
+          `Solo cuentan ${model.metricsPeople.map((p) => p.name).join(', ')}${model.countsUnassigned ? ' y las actividades sin asignar' : ''}. `}
         {mode === 'todo'
           ? 'Todas las actividades, en el estado que tienen hoy.'
           : 'Solo las actividades del sprint elegido de cada proyecto, con el estado al cierre (o el actual si el sprint sigue activo).'}
@@ -79,7 +84,7 @@ export function PeopleView({ model }: { model: Model }) {
 
       {mode === 'todo' ? <WholeProjectPeople model={model} teamOnly={teamOnly} /> : <SprintPeople model={model} teamOnly={teamOnly} />}
 
-      {!teamOnly && (
+      {!teamOnly && !model.metricsFilterActive && (
         <Notice>
           Se muestran también personas fuera del equipo configurado que tienen actividades asignadas en el alcance del
           dashboard.

@@ -56,13 +56,14 @@ export function FilterBar({ model, hide = [] }: { model: Model; hide?: (keyof Fi
         <Field label="Persona">
           <select className="control" value={filters.person ?? ''} onChange={(e) => set('person', e.target.value || null)}>
             <option value="">Todas</option>
-            {model.people.map((p) => (
+            {/* Solo las personas cuyas actividades entran en las métricas. */}
+            {model.metricsPeople.map((p) => (
               <option key={p.accountId} value={p.accountId}>
                 {p.name}
                 {p.role ? ` · ${p.role}` : ''}
               </option>
             ))}
-            <option value={UNASSIGNED}>Sin asignar</option>
+            {model.countsUnassigned && <option value={UNASSIGNED}>Sin asignar</option>}
           </select>
         </Field>
       )}

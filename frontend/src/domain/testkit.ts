@@ -26,10 +26,18 @@ export const config: DashboardConfig = {
   fields: { sprint: 'customfield_10020', startDate: 'customfield_10015' },
   duration: { mode: 'businessDays', holidays: [] },
   people: [
-    { accountId: 'fer', name: 'Fernando Nagua', role: 'Desarrollador', focus: true },
-    { accountId: 'ang', name: 'Angel Pastaz', role: 'Desarrollador', focus: true },
+    { accountId: 'fer', name: 'Fernando Nagua', role: 'Desarrollador', focus: true, includeInMetrics: true },
+    { accountId: 'ang', name: 'Angel Pastaz', role: 'Desarrollador', focus: true, includeInMetrics: true },
     { accountId: 'pam', name: 'Pamela Calo', role: 'Scrum Master' },
   ],
+  includeUnassigned: true,
+  restrictionIssueTypes: ['Restricciones', 'Restricción'],
+};
+
+/** La misma configuración sin nadie en includeInMetrics: se cuentan todas las personas. */
+export const configAllPeople: DashboardConfig = {
+  ...config,
+  people: config.people.map(({ includeInMetrics: _omit, ...p }) => p),
 };
 
 const DONE: Record<string, string> = { SGCC: '10219', CSE: '10073' };
@@ -54,6 +62,7 @@ export function issue(input: IssueInput): SnapshotIssue {
     startDate: null,
     dueDate: null,
     sprintIds: [],
+    links: [],
     ...input,
   };
 }
@@ -62,6 +71,13 @@ export const epic = (key: string, start: string | null, due: string | null, extr
   issue({ key, level: 'epic', typeName: 'Epic', startDate: start, dueDate: due, ...extra });
 
 export const done = (projectKey: string) => ({ statusId: DONE[projectKey], statusName: 'Listo' });
+
+/** Subtarea de tipo «Restricciones» (así está definido el tipo en SGCC). */
+export const restriction = (key: string, parentKey: string | null, extra: Partial<SnapshotIssue> = {}) =>
+  issue({ key, typeName: 'Restricciones', level: parentKey ? 'subtask' : 'standard', parentKey, ...extra });
+
+/** Vínculo saliente "Blocks" desde una restricción hacia `key`. */
+export const blocks = (key: string) => ({ type: 'Blocks', direction: 'outward' as const, label: 'blocks', key });
 
 export function sprint(input: Partial<SnapshotSprint> & { id: number; projectKey: string }): SnapshotSprint {
   return {
@@ -81,12 +97,13 @@ export function snapshot(
   sprints: SnapshotSprint[] = [],
   changelogs: Record<string, ChangeEvent[]> | null = {},
   generatedAt = '2026-11-12T12:00:00.000Z',
+  cfg: DashboardConfig = config,
 ): Snapshot {
   return {
     generatedAt,
     source: 'fixture',
     jiraBaseUrl: 'https://ejemplo.atlassian.net',
-    config,
+    config: cfg,
     projects: [
       { key: 'SGCC', label: 'SGCC', name: 'Sistema de Gestión de Conocimiento' },
       { key: 'CSE', label: 'Prototipo', name: 'Prototipo DT4FM' },

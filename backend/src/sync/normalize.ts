@@ -1,13 +1,14 @@
 import type {
   ChangeEvent,
   DashboardConfig,
+  IssueLinkRef,
   IssueLevel,
   Snapshot,
   SnapshotIssue,
   SnapshotSprint,
   SnapshotStatus,
 } from '../contract/snapshot';
-import type { RawChangeHistory, RawDump, RawIssue, RawSprint } from '../jira/jira.types';
+import type { RawChangeHistory, RawDump, RawIssue, RawIssueLink, RawSprint } from '../jira/jira.types';
 
 /** Campos que se piden a Jira para cada incidencia. */
 export function issueFields(cfg: DashboardConfig): string[] {
@@ -21,6 +22,7 @@ export function issueFields(cfg: DashboardConfig): string[] {
     'created',
     'duedate',
     'statuscategorychangedate',
+    'issuelinks',
     cfg.fields.sprint,
     cfg.fields.startDate,
   ];
@@ -58,6 +60,22 @@ export function issueLevel(issuetype: RawIssue['fields']['issuetype']): IssueLev
   return 'other';
 }
 
+/** Vínculos de la incidencia desde esta perspectiva (outward = esta → otra). */
+export function normalizeLinks(raw: unknown): IssueLinkRef[] {
+  if (!Array.isArray(raw)) return [];
+  const out: IssueLinkRef[] = [];
+  for (const l of raw as RawIssueLink[]) {
+    if (!l || typeof l !== 'object') continue;
+    const type = l.type?.name ?? '';
+    if (l.outwardIssue?.key) {
+      out.push({ type, direction: 'outward', label: l.type?.outward ?? type, key: l.outwardIssue.key });
+    } else if (l.inwardIssue?.key) {
+      out.push({ type, direction: 'inward', label: l.type?.inward ?? type, key: l.inwardIssue.key });
+    }
+  }
+  return out;
+}
+
 export function normalizeIssue(raw: RawIssue, cfg: DashboardConfig): SnapshotIssue {
   const f = raw.fields;
   const sprintsRaw = f[cfg.fields.sprint];
@@ -81,6 +99,7 @@ export function normalizeIssue(raw: RawIssue, cfg: DashboardConfig): SnapshotIss
     startDate: toDateOnly(f[cfg.fields.startDate]),
     dueDate: toDateOnly(f.duedate),
     sprintIds: [...new Set(sprintIds)],
+    links: normalizeLinks(f.issuelinks),
   };
 }
 

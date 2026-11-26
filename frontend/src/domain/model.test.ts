@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { durationDays } from './dates';
 import { buildModel } from './model';
-import { epic, issue, snapshot, sprint } from './testkit';
+import { ANGEL, blocks, configAllPeople, epic, FERNANDO, issue, OTRO, PAMELA, done, restriction, snapshot, sprint } from './testkit';
 
 describe('unidades de ejecución', () => {
   const model = buildModel(
@@ -85,7 +85,7 @@ describe('exclusiones', () => {
 
   it('excluye los sprints que coinciden con el patrón', () => {
     expect(model.sprints.map((s) => s.id)).toEqual([102]);
-    expect(model.excluded).toEqual({ issues: 2, epics: 1, sprints: 1 });
+    expect(model.excluded).toEqual({ issues: 2, epics: 1, sprints: 1, otherAssignees: 0 });
   });
 });
 
@@ -138,5 +138,122 @@ describe('duración de épicos', () => {
       ]),
     );
     expect(model.epics.map((e) => e.durationIssue)).toEqual(['sin-fechas', 'solo-inicio', 'fechas-invertidas']);
+  });
+});
+
+describe('restricciones', () => {
+  const model = buildModel(
+    snapshot(
+      [
+        epic('SGCC-1', '2026-10-29', '2026-11-06'),
+        // Historia cuya única hija es una restricción: sigue siendo su propia UE.
+        issue({ key: 'SGCC-7', parentKey: 'SGCC-1', sprintIds: [739], assignee: FERNANDO }),
+        restriction('SGCC-20', 'SGCC-7', { typeName: 'restricción', assignee: PAMELA, links: [blocks('SGCC-8'), blocks('SGCC-7')] }),
+        // Historia con subtarea real y una restricción: la UE es solo la subtarea.
+        issue({ key: 'SGCC-8', parentKey: 'SGCC-1', typeName: 'Tarea' }),
+        issue({ key: 'SGCC-9', level: 'subtask', parentKey: 'SGCC-8', assignee: ANGEL }),
+        restriction('SGCC-21', 'SGCC-8', { ...done('SGCC'), statusCategoryChanged: '2026-10-05T00:00:00.000Z' }),
+        // Restricción que no es subtarea: solo vale lo que bloquea por vínculo.
+        restriction('SGCC-22', null, {
+          links: [blocks('SGCC-9'), { type: 'Blocks', direction: 'inward', label: 'is blocked by', key: 'SGCC-7' }],
+        }),
+        // Restricción bajo un épico excluido: queda fuera como cualquier otra incidencia.
+        epic('CSE-90', null, null),
+        issue({ key: 'CSE-91', parentKey: 'CSE-90' }),
+        restriction('CSE-92', 'CSE-91'),
+      ],
+      [sprint({ id: 739, projectKey: 'SGCC' })],
+    ),
+  );
+  const keys = model.units.map((u) => u.key);
+
+  it('no cuenta las restricciones como actividades', () => {
+    expect(keys).not.toContain('SGCC-20');
+    expect(keys).not.toContain('SGCC-21');
+    expect(keys).not.toContain('SGCC-22');
+    expect(model.epicByKey.get('SGCC-1')!.unitKeys).toEqual(['SGCC-7', 'SGCC-9']);
+  });
+
+  it('una historia cuyas únicas hijas son restricciones es su propia UE', () => {
+    expect(keys).toContain('SGCC-7');
+    expect(keys).not.toContain('SGCC-8');
+  });
+
+  it('reconoce el tipo sin distinguir mayúsculas ni tildes', () => {
+    expect(model.restrictions.map((r) => r.key)).toEqual(['SGCC-20', 'SGCC-21', 'SGCC-22']);
+  });
+
+  it('resuelve lo restringido desde el padre y los vínculos "bloquea", sin repetir', () => {
+    const r = model.restrictions.find((x) => x.key === 'SGCC-20')!;
+    expect(r.restricts.map((t) => [t.key, t.via])).toEqual([
+      ['SGCC-7', 'padre'],
+      ['SGCC-8', 'vinculo'],
+    ]);
+    expect(r.restricts[0]).toMatchObject({ typeName: 'Historia', category: 'POR_HACER', epicKey: 'SGCC-1', assignee: FERNANDO });
+    expect(r.epicKey).toBe('SGCC-1');
+    expect(r.sprintIds).toEqual([739]);
+    expect(r.assignee).toEqual(PAMELA);
+  });
+
+  it('una restricción suelta usa solo los vínculos salientes', () => {
+    const r = model.restrictions.find((x) => x.key === 'SGCC-22')!;
+    expect(r.restricts.map((t) => t.key)).toEqual(['SGCC-9']);
+    expect(r.epicKey).toBe('SGCC-1');
+  });
+
+  it('mapea el estado como el resto de incidencias', () => {
+    const r = model.restrictions.find((x) => x.key === 'SGCC-21')!;
+    expect(r.category).toBe('COMPLETADA');
+    expect(r.statusCategoryChanged).toBe(Date.parse('2026-10-05T00:00:00.000Z'));
+  });
+
+  it('aplica las exclusiones de épicos', () => {
+    expect(model.restrictions.some((r) => r.key === 'CSE-92')).toBe(false);
+    expect(model.excluded.issues).toBe(2); // CSE-91 y su restricción
+  });
+
+  it('no aplica el filtro de personas a las restricciones', () => {
+    // SGCC-20 está asignada a Pamela, que no cuenta en las métricas.
+    expect(model.restrictions.find((x) => x.key === 'SGCC-20')).toBeDefined();
+    expect(model.excluded.otherAssignees).toBe(0);
+  });
+});
+
+describe('personas incluidas en las métricas', () => {
+  const issues = [
+    epic('SGCC-1', '2026-10-29', '2026-11-06'),
+    issue({ key: 'SGCC-7', parentKey: 'SGCC-1', assignee: FERNANDO }),
+    issue({ key: 'SGCC-8', parentKey: 'SGCC-1', assignee: PAMELA }),
+    issue({ key: 'SGCC-9', parentKey: 'SGCC-1', assignee: OTRO }),
+    issue({ key: 'SGCC-10', parentKey: 'SGCC-1' }),
+    issue({ key: 'CSE-1', assignee: PAMELA }),
+    issue({ key: 'CSE-2', level: 'subtask', parentKey: 'CSE-1', assignee: ANGEL }),
+  ];
+
+  it('deja fuera las UE de otras personas y las cuenta aparte', () => {
+    const model = buildModel(snapshot(issues));
+    expect(model.units.map((u) => u.key)).toEqual(['CSE-2', 'SGCC-7', 'SGCC-10']);
+    expect(model.epicByKey.get('SGCC-1')!.unitKeys).toEqual(['SGCC-7', 'SGCC-10']);
+    expect(model.excluded.otherAssignees).toBe(2);
+    expect(model.excluded.issues).toBe(0);
+    expect(model.metricsFilterActive).toBe(true);
+    expect(model.metricsPeople.map((p) => p.accountId)).toEqual(['fer', 'ang']);
+  });
+
+  it('mantiene las UE sin asignar solo con includeUnassigned', () => {
+    const snap = snapshot(issues);
+    snap.config = { ...snap.config, includeUnassigned: false };
+    const model = buildModel(snap);
+    expect(model.units.map((u) => u.key)).toEqual(['CSE-2', 'SGCC-7']);
+    expect(model.excluded.otherAssignees).toBe(3);
+    expect(model.countsUnassigned).toBe(false);
+  });
+
+  it('sin nadie en includeInMetrics se cuenta a todos', () => {
+    const model = buildModel(snapshot(issues, [], {}, undefined, configAllPeople));
+    expect(model.units).toHaveLength(5);
+    expect(model.excluded.otherAssignees).toBe(0);
+    expect(model.metricsFilterActive).toBe(false);
+    expect(model.metricsPeople.map((p) => p.accountId)).toEqual(['fer', 'ang', 'pam', 'otro']);
   });
 });

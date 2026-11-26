@@ -1,13 +1,14 @@
 # Dashboard de seguimiento: SGCC y Prototipo (CSE)
 
-Consulta los dos proyectos de Jira por API REST y muestra el avance del equipo en cuatro vistas:
+Consulta los dos proyectos de Jira por API REST y muestra el avance del equipo en cinco vistas:
 
 | Vista | Qué muestra |
 |---|---|
-| **Avance global** | Consolidado de ambos proyectos, con pestañas para ver solo SGCC o solo Prototipo. Avance ponderado por duración de épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
+| **Avance global** | Consolidado de ambos proyectos, con pestañas para ver solo SGCC o solo Prototipo. Avance del SGCC ponderado por duración de épicos frente al avance esperado a la fecha según el calendario de esos épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
 | **Sprints** | Sprints de ambos proyectos: comprometidas, arrastradas, agregadas y retiradas; estados al cierre; avance y cumplimiento del compromiso; detalle por sprint. En la vista de ambos proyectos, *Sprints combinados* suma un sprint elegido de cada proyecto. |
 | **Personas** | Carga y avance por responsable (Assignee), separados por proyecto, con la fila *Sin asignar*. Con *Ver: Sprints elegidos*, las mismas estadísticas y las actividades de cada persona sumando un sprint elegido de cada proyecto, con el estado al cierre. |
-| **Configuración** | Mapeo de estados, alcance, avisos de calidad de datos y épicos sin duración. |
+| **Restricciones** | Impedimentos externos registrados en Jira (tipo *Restricciones*): abiertas y resueltas, a qué historia o tarea bloquean, épico, responsable, días abierta y vencimiento. Respeta los filtros de proyecto, estado y épico. |
+| **Configuración** | Mapeo de estados, alcance, personas que cuentan en las métricas, tipos de restricción, avisos de calidad de datos y épicos sin duración. |
 
 Los filtros (proyecto, persona, estado, épico) y los sprints elegidos viven en la URL, así que una vista filtrada se puede compartir con un enlace. No hay filtro general de sprint: los sprints se eligen en las vistas Sprints y Personas, que reconstruyen el alcance y el estado al cierre con el historial de Jira.
 
@@ -72,7 +73,9 @@ Se relee en cada actualización de datos; no hace falta reiniciar.
 | `hideEmptyCategories` | Categorías que no se muestran mientras no tengan actividades. Validación técnica está aquí porque el equipo no usa ese estado. |
 | `fields` | IDs de los campos Sprint y Fecha de inicio en este sitio de Jira. |
 | `duration` | `businessDays` (lunes a viernes) o `calendarDays`, y los feriados a descontar como `{ "date": "AAAA-MM-DD", "name": "…" }`. Ya incluye los feriados nacionales de Ecuador 2026 y 2027 en la fecha en que se descansan (con traslados), más los días decretados (2-ene-2026 y 20-nov-2026). Fuente: calendario del Viceministerio de Turismo. Hay que agregar cada año los días que el Ejecutivo decrete. |
-| `people[]` | Equipo: `accountId`, nombre, rol y `focus` (personas destacadas en la vista por persona). |
+| `people[]` | Equipo: `accountId`, nombre, rol, `focus` (personas destacadas en la vista por persona) e `includeInMetrics` (sus actividades entran en los cálculos). Hoy lo tienen Fernando Nagua y Angel Pastaz; Pamela Calo (Scrum Master) no. |
+| `includeUnassigned` | Si las actividades sin responsable entran en los cálculos (hoy, `true`). Solo aplica cuando alguna persona tiene `includeInMetrics`. |
+| `restrictionIssueTypes` | Tipos de incidencia que son restricciones externas (hoy, `Restricciones` y `Restricción`; sin distinguir mayúsculas ni tildes). No son actividades y se listan en la vista Restricciones. |
 
 Para obtener el ID de un estado nuevo: la pantalla **Configuración** lista todos los estados de cada flujo con su ID.
 
@@ -84,6 +87,8 @@ Para obtener el ID de un estado nuevo: la pantalla **Configuración** lista todo
 
 - *% de actividades completadas* = UE completadas / UE totales.
 - *Avance ponderado* = Σ peso de UE completadas / Σ peso de la selección × 100, con peso(UE) = duración del épico / nº de UE del épico. La duración sale de *Fecha de inicio* y *Fecha de vencimiento* del épico. Es una **ponderación provisional**, porque no hay estimaciones individuales.
+
+*Avance esperado a la fecha* (solo SGCC, junto al avance ponderado) = Σ días transcurridos de cada épico hasta ayer, sin pasar su vencimiento / Σ duración de los épicos × 100. Usa los mismos épicos y el mismo conteo de días (hábiles y feriados), así que la diferencia entre ambos indica si el proyecto va adelantado o atrasado.
 
 **Casos límite del avance ponderado:**
 
@@ -103,7 +108,11 @@ Para obtener el ID de un estado nuevo: la pantalla **Configuración** lista todo
 - En sprints cerrados se usa el **estado al cierre**: lo terminado en el sprint siguiente no cuenta en el original.
 - *Cumplimiento del compromiso* = completadas de (comprometidas + arrastradas) / (comprometidas + arrastradas).
 
-**Personas.** Se usa el Assignee actual de cada UE: el de la subtarea, no el de su historia. Las UE sin responsable van a *Sin asignar*. El interruptor *Solo el equipo configurado* oculta a quienes no están en `people`.
+**Personas incluidas.** Si alguna persona de `people` tiene `includeInMetrics`, solo cuentan las UE asignadas a esas personas y, con `includeUnassigned`, las que no tienen responsable. Las demás (por ejemplo, las asignadas a la Scrum Master) quedan fuera de **todas** las vistas: avance global, épicos, ponderación, sprints y personas. *Configuración* muestra cuántas quedaron fuera por este motivo. Si nadie tiene `includeInMetrics`, se cuentan todas.
+
+**Personas.** Se usa el Assignee actual de cada UE: el de la subtarea, no el de su historia. Las UE sin responsable van a *Sin asignar*. Con personas incluidas, la vista muestra solo a esas personas y *Sin asignar*; si no, el interruptor *Solo el equipo configurado* oculta a quienes no están en `people`.
+
+**Restricciones.** Una incidencia cuyo tipo está en `restrictionIssueTypes` es un impedimento externo: nunca es UE, no pertenece a ningún épico en los cálculos y no cuenta en el avance de nadie. En SGCC el tipo *Restricciones* es una subtarea, así que se registra dentro de la historia o tarea que bloquea; una historia cuyas únicas subtareas son restricciones sigue siendo su propia UE. Lo restringido es el padre (si es subtarea) más las incidencias que la restricción *bloquea* (vínculo *Blocks* saliente). Su épico y su sprint son los de lo restringido, y siguen las mismas exclusiones de épicos y sprints que el resto. No se filtran por persona: se muestran todas. *Días abierta* = días calendario desde la creación hasta hoy o, si ya se resolvió, hasta el último cambio de categoría de estado.
 
 **Sin datos, no hay número.** Lo que no puede calcularse se muestra como *No calculable* con el motivo; no se inventan fechas, duraciones ni asignaciones.
 
