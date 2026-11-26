@@ -89,17 +89,24 @@ export interface RestrictedItem {
 }
 
 /**
- * Restricción: impedimento externo registrado en Jira con un tipo de
- * `restrictionIssueTypes`. No es una UE ni cuenta en el avance de nadie.
+ * Restricción: impedimento registrado en Jira con un tipo de
+ * `restrictionIssueTypes` (no es una UE ni cuenta en el avance de nadie), o
+ * una actividad del equipo (p. ej. una HU) que bloquea a otras con el vínculo
+ * "bloquea" (sigue contando como UE en su propio avance).
  */
 export interface Restriction {
   key: string;
+  /** 'tipo': incidencia de tipo restricción. 'bloqueo': actividad que bloquea a otras. */
+  kind: 'tipo' | 'bloqueo';
+  typeName: string;
   summary: string;
   projectKey: string;
   statusId: string;
   statusName: string;
   category: UnitCategory;
   assignee: { accountId: string; displayName: string } | null;
+  /** Etiquetas de Jira: quién debe levantar la restricción. */
+  labels: string[];
   created: number;
   statusCategoryChanged: number | null;
   /** YYYY-MM-DD */
@@ -329,8 +336,11 @@ export function buildModel(snapshot: Snapshot): Model {
     };
   };
   for (const issue of snapshot.issues) {
-    if (!isRestriction(issue)) continue;
-    const parent = issue.level === 'subtask' && issue.parentKey ? issueByKey.get(issue.parentKey) : undefined;
+    if (issue.level === 'epic') continue;
+    const byType = isRestriction(issue);
+    if (!byType && !(issue.links ?? []).some(isBlocksOutward)) continue;
+    // Una actividad que bloquea no restringe a su padre: solo a lo que vincula.
+    const parent = byType && issue.level === 'subtask' && issue.parentKey ? issueByKey.get(issue.parentKey) : undefined;
     const restricts: RestrictedItem[] = [];
     if (parent) restricts.push(restrictedItem(parent.key, 'padre'));
     for (const link of issue.links ?? []) {
@@ -338,14 +348,17 @@ export function buildModel(snapshot: Snapshot): Model {
       restricts.push(restrictedItem(link.key, 'vinculo'));
     }
     const epicKeys = [...new Set(restricts.map((r) => r.epicKey).filter((k): k is string => k !== null))];
-    const epicKey = parent ? epicOf(issue) : epicKeys[0] ?? null;
-    if (isExcluded(issue, epicKey) || (!parent && epicKeys.length > 0 && epicKeys.every((k) => excludedEpics.has(k)))) {
-      excludedIssues++;
+    if (!byType && restricts.length === 0) continue;
+    const epicKey = parent || !byType ? epicOf(issue) : epicKeys[0] ?? null;
+    if (isExcluded(issue, epicKey) || (byType && !parent && epicKeys.length > 0 && epicKeys.every((k) => excludedEpics.has(k)))) {
+      if (byType) excludedIssues++; // las de 'bloqueo' ya se contaron como actividades
       continue;
     }
     const membership = parent ?? issue;
     restrictions.push({
       key: issue.key,
+      kind: byType ? 'tipo' : 'bloqueo',
+      typeName: issue.typeName,
       summary: issue.summary,
       projectKey: issue.projectKey,
       statusId: issue.statusId,
@@ -354,6 +367,7 @@ export function buildModel(snapshot: Snapshot): Model {
       assignee: issue.assignee,
       created: Date.parse(issue.created),
       statusCategoryChanged: ts(issue.statusCategoryChanged),
+      labels: issue.labels ?? [],
       dueDate: issue.dueDate,
       restricts,
       epicKey,

@@ -61,6 +61,12 @@ export interface DashboardConfig {
    * restricciones externas: no son UE y se muestran aparte.
    */
   restrictionIssueTypes: string[];
+  /**
+   * Etiqueta de Jira → nombre de la persona encargada de levantar la
+   * restricción (p. ej. "Resp_angela" → "Ángela Nuñez"). Sin distinguir
+   * mayúsculas.
+   */
+  restrictionOwnerLabels: Record<string, string>;
 }
 
 export type IssueLevel = 'epic' | 'standard' | 'subtask' | 'other';
@@ -85,6 +91,8 @@ export interface SnapshotIssue {
   /** YYYY-MM-DD */
   dueDate: string | null;
   sprintIds: number[];
+  /** Etiquetas de Jira. En restricciones indican quién debe levantarla. */
+  labels: string[];
   /** Vínculos con otras incidencias (p. ej. "Blocks"). */
   links: IssueLinkRef[];
 }

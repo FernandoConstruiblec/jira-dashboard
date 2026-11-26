@@ -39,8 +39,9 @@ export function RestrictionsView({ model }: { model: Model }) {
       <FilterBar model={model} hide={['person']} />
 
       <p className="text-xs text-ink-2">
-        Impedimentos externos registrados en Jira como {types.map((t) => `«${t}»`).join(' o ') || 'restricciones'}. No son
-        actividades del equipo: no cuentan en el avance, en los sprints ni en la carga de las personas.
+        Impedimentos registrados en Jira como {types.map((t) => `«${t}»`).join(' o ') || 'restricciones'} (no cuentan en el
+        avance, en los sprints ni en la carga de las personas), y actividades del equipo que bloquean a otras con el vínculo
+        «bloquea» (siguen contando en el avance como cualquier actividad).
       </p>
 
       {model.restrictions.length === 0 ? (
@@ -86,7 +87,7 @@ export function RestrictionsView({ model }: { model: Model }) {
                     <th>Estado</th>
                     <th>Restringe / bloquea a</th>
                     <th>Épico</th>
-                    <th>Responsable</th>
+                    <th>Encargado de levantarla</th>
                     <th>Creada</th>
                     <th className="num">Días abierta</th>
                     <th>Vencimiento</th>
@@ -124,6 +125,13 @@ export function RestrictionsView({ model }: { model: Model }) {
   );
 }
 
+/** Nombre de la persona para una etiqueta de encargado (config `restrictionOwnerLabels`), sin distinguir mayúsculas. */
+function ownerName(model: Model, label: string): string {
+  const map = model.config.restrictionOwnerLabels ?? {};
+  const key = Object.keys(map).find((k) => k.toLowerCase() === label.toLowerCase());
+  return key ? map[key] : label.replace(/_/g, ' ');
+}
+
 function RestrictionRow({ model, r, projectLabel, today }: { model: Model; r: Restriction; projectLabel: string; today: string }) {
   const days = daysOpen(r, model.generatedAt);
   const open = isOpen(r);
@@ -132,6 +140,11 @@ function RestrictionRow({ model, r, projectLabel, today }: { model: Model; r: Re
     <tr>
       <td className="min-w-[16rem]">
         <IssueLink model={model} issueKey={r.key} /> <span className="text-ink-2">{r.summary}</span>
+        {r.kind === 'bloqueo' && (
+          <div className="mt-0.5">
+            <Badge tone="warn">{r.typeName || 'Actividad'} que bloquea</Badge>
+          </div>
+        )}
       </td>
       <td className="whitespace-nowrap">
         <span className="inline-flex items-center gap-1.5">
@@ -176,7 +189,16 @@ function RestrictionRow({ model, r, projectLabel, today }: { model: Model; r: Re
           ))
         )}
       </td>
-      <td className="whitespace-nowrap">{r.assignee?.displayName ?? <span className="text-muted">Sin asignar</span>}</td>
+      <td className="whitespace-nowrap">
+        {r.kind === 'bloqueo' ? (
+          // HU que bloquea: la levanta quien la tiene asignada.
+          r.assignee ? <span title="Responsable de la HU">{r.assignee.displayName}</span> : <span className="text-muted">Sin asignar</span>
+        ) : r.labels.length === 0 ? (
+          <span className="text-muted">Sin etiqueta</span>
+        ) : (
+          r.labels.map((l) => <div key={l} title={`Etiqueta «${l}»`}>{ownerName(model, l)}</div>)
+        )}
+      </td>
       <td className="whitespace-nowrap">{formatDate(new Date(r.created).toISOString())}</td>
       <td className="num">{days === null ? '—' : fmtInt(days)}</td>
       <td className="whitespace-nowrap">

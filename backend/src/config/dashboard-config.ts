@@ -83,6 +83,16 @@ export function validateConfig(raw: unknown): DashboardConfig {
     errors.push('"restrictionIssueTypes" debe ser una lista de nombres de tipo de incidencia no vacíos.');
   }
 
+  const restrictionOwnerLabels = c.restrictionOwnerLabels ?? {};
+  if (
+    typeof restrictionOwnerLabels !== 'object' ||
+    restrictionOwnerLabels === null ||
+    Array.isArray(restrictionOwnerLabels) ||
+    Object.values(restrictionOwnerLabels).some((v) => typeof v !== 'string' || v.trim() === '')
+  ) {
+    errors.push('"restrictionOwnerLabels" debe ser un objeto { "etiqueta": "Nombre de la persona" }.');
+  }
+
   if (errors.length) {
     throw new ConfigError(`Configuración inválida:\n- ${errors.join('\n- ')}`);
   }
@@ -96,6 +106,7 @@ export function validateConfig(raw: unknown): DashboardConfig {
     people: c.people ?? [],
     includeUnassigned,
     restrictionIssueTypes,
+    restrictionOwnerLabels,
   };
 }
 

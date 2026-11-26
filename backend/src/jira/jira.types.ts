@@ -12,6 +12,7 @@ export interface RawIssue {
     project?: { id: string; key: string; name: string };
     created?: string;
     duedate?: string | null;
+    labels?: string[];
     statuscategorychangedate?: string | null;
     issuelinks?: RawIssueLink[];
   };

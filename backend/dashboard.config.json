@@ -167,5 +167,8 @@
   "restrictionIssueTypes": [
     "Restricciones",
     "Restricción"
-  ]
+  ],
+  "restrictionOwnerLabels": {
+    "Resp_angela": "Ángela Nuñez"
+  }
 }

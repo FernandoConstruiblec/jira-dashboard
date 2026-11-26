@@ -141,6 +141,26 @@ describe('duración de épicos', () => {
   });
 });
 
+describe('HU que bloquean a otras', () => {
+  const model = buildModel(
+    snapshot([
+      epic('SGCC-1', '2026-10-29', '2026-11-06'),
+      issue({ key: 'SGCC-30', parentKey: 'SGCC-1', labels: ['Juan_Perez'], links: [blocks('SGCC-31')] }),
+      issue({ key: 'SGCC-31', parentKey: 'SGCC-1' }),
+      issue({ key: 'SGCC-32', parentKey: 'SGCC-1', links: [{ type: 'Blocks', direction: 'inward', label: 'is blocked by', key: 'SGCC-30' }] }),
+    ]),
+  );
+
+  it('se listan como restricciones de tipo bloqueo y siguen siendo actividades', () => {
+    expect(model.restrictions.map((r) => [r.key, r.kind])).toEqual([['SGCC-30', 'bloqueo']]);
+    const r = model.restrictions[0];
+    expect(r.restricts.map((t) => [t.key, t.via])).toEqual([['SGCC-31', 'vinculo']]);
+    expect(r.epicKey).toBe('SGCC-1');
+    expect(r.labels).toEqual(['Juan_Perez']);
+    expect(model.units.map((u) => u.key)).toContain('SGCC-30');
+  });
+});
+
 describe('restricciones', () => {
   const model = buildModel(
     snapshot(

@@ -21,6 +21,7 @@ export function issueFields(cfg: DashboardConfig): string[] {
     'project',
     'created',
     'duedate',
+    'labels',
     'statuscategorychangedate',
     'issuelinks',
     cfg.fields.sprint,
@@ -99,6 +100,7 @@ export function normalizeIssue(raw: RawIssue, cfg: DashboardConfig): SnapshotIss
     startDate: toDateOnly(f[cfg.fields.startDate]),
     dueDate: toDateOnly(f.duedate),
     sprintIds: [...new Set(sprintIds)],
+    labels: Array.isArray(f.labels) ? f.labels.filter((l): l is string => typeof l === 'string') : [],
     links: normalizeLinks(f.issuelinks),
   };
 }
