@@ -32,6 +32,8 @@ const sprintLabel = (s: SprintInfo, both: boolean) =>
 
 /** Sprints recientes que muestran los gráficos antes de pulsar "Ver todos". */
 const RECENT_SPRINTS = 8;
+/** KPIs «avance promedio de sprints cerrados» ocultos a petición; cambiar a true para mostrarlos. */
+const SHOW_CLOSED_AVG_KPIS = false;
 
 export function SprintsView({ model }: { model: Model }) {
   const { filters, params, setParams } = useFilters();
@@ -81,6 +83,7 @@ export function SprintsView({ model }: { model: Model }) {
         </Notice>
       )}
 
+      {SHOW_CLOSED_AVG_KPIS && (
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {summaries.map((s) => (
           <Kpi
@@ -92,6 +95,7 @@ export function SprintsView({ model }: { model: Model }) {
           />
         ))}
       </div>
+      )}
 
       {both && model.projects.length > 1 && <CombinedSprints model={model} metrics={metrics} />}
 

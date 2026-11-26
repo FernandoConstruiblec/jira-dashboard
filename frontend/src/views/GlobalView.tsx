@@ -39,6 +39,8 @@ function ProjectTabs({ model }: { model: Model }) {
 // Avance ponderado (tarjeta, fila del gráfico por proyecto y columnas "Avance ponderado" y "Épicos sin duración"
 // de "Resumen por proyecto"): oculto, no borrado. Poner en true para mostrarlo.
 const SHOW_WEIGHTED_COLS = false;
+/** Tarjeta «Actividades completadas» oculta a petición; cambiar a true para mostrarla. */
+const SHOW_COMPLETED_CARD = false;
 
 const STATE_BADGE:Record<EpicRow['state'], { label: string; tone: 'neutral' | 'warn' | 'accent' }> = {
   ok: { label: 'Ponderado', tone: 'neutral' },
@@ -199,6 +201,7 @@ export function GlobalView({ model }: { model: Model }) {
         </Card>
         )}
 
+        {SHOW_COMPLETED_CARD && (
         <Card
           title="Actividades completadas"
           subtitle={SHOW_WEIGHTED_COLS ? 'Proporción por cantidad, sin ponderar. No es equivalente al avance ponderado.' : 'Proporción de actividades en estado final.'}
@@ -242,6 +245,7 @@ export function GlobalView({ model }: { model: Model }) {
             </div>
           )}
         </Card>
+        )}
       </div>
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3">
