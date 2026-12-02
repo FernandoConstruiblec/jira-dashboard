@@ -7,11 +7,32 @@ const DAY_MS = 86_400_000;
 export const isOpen = (r: Restriction) => r.category !== 'COMPLETADA';
 
 /**
- * Restricciones que pasan los filtros de proyecto, épico y estado. El filtro de
- * persona no aplica: las restricciones son externas al equipo.
+ * Filtro de sprint de las restricciones: un sprint concreto, los sprints activos,
+ * las que no tocan ningún sprint, o null para todas.
  */
-export function filterRestrictions(model: Model, f: Filters): Restriction[] {
+export type RestrictionSprintFilter = number | 'activos' | 'ninguno' | null;
+
+export function parseRestrictionSprint(value: string | null): RestrictionSprintFilter {
+  if (value === 'activos' || value === 'ninguno') return value;
+  const n = Number(value);
+  return value && Number.isInteger(n) ? n : null;
+}
+
+/** ¿La restricción afecta al sprint elegido (por sí misma o por lo que bloquea)? */
+export function matchesSprint(model: Model, r: Restriction, sprint: RestrictionSprintFilter): boolean {
+  if (sprint === null) return true;
+  if (sprint === 'ninguno') return r.sprintIds.length === 0;
+  if (sprint === 'activos') return r.sprintIds.some((id) => model.sprintById.get(id)?.state === 'active');
+  return r.sprintIds.includes(sprint);
+}
+
+/**
+ * Restricciones que pasan los filtros de proyecto, épico, estado y sprint. El
+ * filtro de persona no aplica: las restricciones son externas al equipo.
+ */
+export function filterRestrictions(model: Model, f: Filters, sprint: RestrictionSprintFilter = null): Restriction[] {
   return model.restrictions.filter((r) => {
+    if (!matchesSprint(model, r, sprint)) return false;
     if (f.project && r.projectKey !== f.project) return false;
     if (f.epic === NONE && r.epicKeys.length > 0) return false;
     if (f.epic && f.epic !== NONE && !r.epicKeys.includes(f.epic)) return false;

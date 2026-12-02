@@ -1,11 +1,11 @@
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { CATEGORY_LABEL, CATEGORY_ORDER, type UnitCategory } from '../domain/categories';
-import { NONE, UNASSIGNED, type Filters } from '../domain/filters';
+import { clearFilterParams, NONE, UNASSIGNED, type Filters } from '../domain/filters';
 import type { Model } from '../domain/model';
 import { useFilters } from '../data';
 
-function Field({ label, children }: { label: string; children: ReactNode }) {
+export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="flex min-w-0 flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">
       {label}
@@ -14,11 +14,36 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** Una fila de filtros sobre el contenido; todo lo de abajo responde a ellos. */
-export function FilterBar({ model, hide = [] }: { model: Model; hide?: (keyof Filters)[] }) {
-  const { filters, set, update, clear } = useFilters();
+/**
+ * Una fila de filtros sobre el contenido; todo lo de abajo responde a ellos.
+ * `extra` agrega filtros propios de una vista; `extraParams` son sus parámetros
+ * de URL, para que «Limpiar» también los quite.
+ */
+export function FilterBar({
+  model,
+  hide = [],
+  extra,
+  extraParams = [],
+}: {
+  model: Model;
+  hide?: (keyof Filters)[];
+  extra?: ReactNode;
+  extraParams?: string[];
+}) {
+  const { filters, set, update, params, setParams } = useFilters();
   const projects = model.projects.filter((p) => !filters.project || p.key === filters.project);
-  const active = (Object.keys(filters) as (keyof Filters)[]).some((k) => !hide.includes(k) && filters[k] !== null);
+  const active =
+    (Object.keys(filters) as (keyof Filters)[]).some((k) => !hide.includes(k) && filters[k] !== null) ||
+    extraParams.some((k) => params.has(k));
+  const clear = () =>
+    setParams(
+      (p) => {
+        const n = clearFilterParams(p);
+        extraParams.forEach((k) => n.delete(k));
+        return n;
+      },
+      { replace: true },
+    );
 
   const categories = CATEGORY_ORDER.filter(
     (c) =>
@@ -104,6 +129,8 @@ export function FilterBar({ model, hide = [] }: { model: Model; hide?: (keyof Fi
           </select>
         </Field>
       )}
+
+      {extra}
 
       <button
         type="button"

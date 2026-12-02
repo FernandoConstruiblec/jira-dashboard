@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS, NONE } from './filters';
 import { buildModel } from './model';
-import { daysOpen, filterRestrictions, sortRestrictions, summarizeRestrictions } from './restrictions';
-import { done, epic, issue, restriction, snapshot } from './testkit';
+import { daysOpen, filterRestrictions, parseRestrictionSprint, sortRestrictions, summarizeRestrictions } from './restrictions';
+import { blocks, done, epic, issue, restriction, snapshot, sprint } from './testkit';
 
 const model = buildModel(
   snapshot(
@@ -45,5 +45,48 @@ describe('vista de restricciones', () => {
     const s = summarizeRestrictions(model.restrictions);
     expect(s).toMatchObject({ total: 3, open: 2, resolved: 1 });
     expect(s.counts.POR_HACER).toBe(2);
+  });
+});
+
+describe('filtro por sprint', () => {
+  const m = buildModel(
+    snapshot(
+      [
+        epic('SGCC-1', null, null),
+        issue({ key: 'SGCC-7', parentKey: 'SGCC-1', sprintIds: [10] }),
+        issue({ key: 'SGCC-8', parentKey: 'SGCC-1', sprintIds: [11] }),
+        issue({ key: 'SGCC-9', parentKey: 'SGCC-1' }),
+        // Subtarea de restricción: hereda el sprint de su padre.
+        restriction('SGCC-20', 'SGCC-7'),
+        // HU del sprint 10 que bloquea a otra del sprint 11 (futuro).
+        issue({ key: 'SGCC-30', parentKey: 'SGCC-1', sprintIds: [10], links: [blocks('SGCC-8')] }),
+        // Restricción suelta, sin sprint, que bloquea a una HU sin sprint.
+        restriction('SGCC-40', null, { links: [blocks('SGCC-9')] }),
+      ],
+      [sprint({ id: 10, projectKey: 'SGCC', state: 'active' }), sprint({ id: 11, projectKey: 'SGCC', state: 'future' })],
+    ),
+  );
+  const keys = (s: ReturnType<typeof parseRestrictionSprint>) => filterRestrictions(m, EMPTY_FILTERS, s).map((r) => r.key);
+
+  it('una restricción pertenece a sus sprints y a los de lo que bloquea', () => {
+    const r30 = m.restrictions.find((r) => r.key === 'SGCC-30')!;
+    expect(r30.ownSprintIds).toEqual([10]);
+    expect(r30.sprintIds).toEqual([10, 11]);
+    expect(m.restrictions.find((r) => r.key === 'SGCC-20')!.ownSprintIds).toEqual([10]);
+  });
+
+  it('filtra por sprint concreto, sprints activos o sin sprint', () => {
+    expect(keys(null)).toEqual(['SGCC-20', 'SGCC-30', 'SGCC-40']);
+    expect(keys(10)).toEqual(['SGCC-20', 'SGCC-30']);
+    expect(keys(11)).toEqual(['SGCC-30']);
+    expect(keys('activos')).toEqual(['SGCC-20', 'SGCC-30']);
+    expect(keys('ninguno')).toEqual(['SGCC-40']);
+  });
+
+  it('lee el parámetro de la URL', () => {
+    expect(parseRestrictionSprint(null)).toBeNull();
+    expect(parseRestrictionSprint('779')).toBe(779);
+    expect(parseRestrictionSprint('activos')).toBe('activos');
+    expect(parseRestrictionSprint('x')).toBeNull();
   });
 });

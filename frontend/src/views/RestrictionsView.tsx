@@ -1,11 +1,19 @@
-import { FilterBar } from '../components/FilterBar';
+import { Field, FilterBar } from '../components/FilterBar';
 import { IssueLink } from '../components/IssueLink';
 import { Badge, Card, Kpi, Notice, Swatch, TableScroll } from '../components/ui';
 import { useFilters } from '../data';
 import { CATEGORY_LABEL, visibleCategories, type UnitCategory } from '../domain/categories';
 import { formatDate } from '../domain/dates';
-import type { Model, Restriction } from '../domain/model';
-import { daysOpen, filterRestrictions, isOpen, sortRestrictions, summarizeRestrictions } from '../domain/restrictions';
+import type { Model, Restriction, SprintInfo } from '../domain/model';
+import {
+  daysOpen,
+  filterRestrictions,
+  isOpen,
+  parseRestrictionSprint,
+  sortRestrictions,
+  summarizeRestrictions,
+  type RestrictionSprintFilter,
+} from '../domain/restrictions';
 import { fmtInt, plural } from '../format';
 import { CATEGORY_COLOR, projectColor } from '../theme';
 
@@ -25,15 +33,32 @@ function StatusTag({ name, category }: { name: string; category: UnitCategory })
  * - por secuencia de actividades: HU/tareas que bloquean a otras con «bloquea»
  *   (siguen contando en el avance como cualquier actividad).
  */
+const SPRINT_PARAM = 'sprint';
+
 export function RestrictionsView({ model }: { model: Model }) {
-  const { filters } = useFilters();
-  const list = sortRestrictions(filterRestrictions(model, filters));
+  const { filters, params, setParams } = useFilters();
+  const parsed = parseRestrictionSprint(params.get(SPRINT_PARAM));
+  // Un sprint de otro proyecto no aplica si se filtra por proyecto.
+  const sprint =
+    typeof parsed === 'number' && filters.project && model.sprintById.get(parsed)?.projectKey !== filters.project ? null : parsed;
+  const setSprint = (value: string) =>
+    setParams(
+      (p) => {
+        const n = new URLSearchParams(p);
+        if (value) n.set(SPRINT_PARAM, value);
+        else n.delete(SPRINT_PARAM);
+        return n;
+      },
+      { replace: true },
+    );
+  const list = sortRestrictions(filterRestrictions(model, filters, sprint));
   const summary = summarizeRestrictions(list);
   const categories = visibleCategories([summary.counts], model.config).filter((c) => c !== 'COMPLETADA');
   const label = new Map(model.projects.map((p) => [p.key, p.label]));
   const today = new Date(model.generatedAt).toISOString().slice(0, 10);
   const types = model.config.restrictionIssueTypes ?? [];
   const filtered = list.length !== model.restrictions.length;
+  const sprintName = typeof sprint === 'number' ? model.sprintById.get(sprint)?.name ?? `#${sprint}` : null;
   const byKind = (k: Restriction['kind']) => list.filter((r) => r.kind === k);
   const external = byKind('tipo');
   const sequence = byKind('bloqueo');
@@ -42,7 +67,12 @@ export function RestrictionsView({ model }: { model: Model }) {
   return (
     <div className="space-y-4">
       {/* Las restricciones son externas: no se filtran por persona. */}
-      <FilterBar model={model} hide={['person']} />
+      <FilterBar
+        model={model}
+        hide={['person']}
+        extraParams={[SPRINT_PARAM]}
+        extra={<SprintSelect model={model} project={filters.project} value={sprint} onChange={setSprint} />}
+      />
 
       {model.restrictions.length === 0 ? (
         <Card title="Sin restricciones registradas">
@@ -81,6 +111,14 @@ export function RestrictionsView({ model }: { model: Model }) {
               <Kpi key={c} label={CATEGORY_LABEL[c]} value={fmtInt(summary.counts[c])} swatch={CATEGORY_COLOR[c]} />
             ))}
           </div>
+
+          {sprint !== null && (
+            <Notice tone="info">
+              {sprint === 'ninguno'
+                ? 'Restricciones que no tocan ningún sprint: ni ellas ni lo que bloquean están planificados.'
+                : `Restricciones ${sprint === 'activos' ? 'de los sprints activos' : `del sprint «${sprintName}»`}: las que están en el sprint o bloquean alguna actividad que está en él.`}
+            </Notice>
+          )}
 
           <RestrictionTable
             model={model}
@@ -143,6 +181,7 @@ function RestrictionTable({
               <th>Estado</th>
               <th>{ext ? 'Restringe a' : 'Bloquea a'}</th>
               <th>Épico</th>
+              <th>Sprint</th>
               <th>{ext ? 'Encargado de levantarla' : 'Responsable'}</th>
               <th>Creada</th>
               <th className="num">Días abierta</th>
@@ -155,7 +194,7 @@ function RestrictionTable({
             ))}
             {list.length === 0 && (
               <tr>
-                <td colSpan={9} className="text-center text-ink-2">
+                <td colSpan={10} className="text-center text-ink-2">
                   No hay restricciones {KIND_LABEL[kind].toLowerCase()} con los filtros actuales.
                 </td>
               </tr>
@@ -229,6 +268,9 @@ function RestrictionRow({ model, r, projectLabel, today }: { model: Model; r: Re
         )}
       </td>
       <td className="whitespace-nowrap">
+        <SprintCell model={model} r={r} />
+      </td>
+      <td className="whitespace-nowrap">
         {r.kind === 'bloqueo' ? (
           // HU que bloquea: la levanta quien la tiene asignada.
           r.assignee ? <span title="Responsable de la HU">{r.assignee.displayName}</span> : <span className="text-muted">Sin asignar</span>
@@ -244,5 +286,86 @@ function RestrictionRow({ model, r, projectLabel, today }: { model: Model; r: Re
         {formatDate(r.dueDate)} {overdue && <Badge tone="warn">Vencida</Badge>}
       </td>
     </tr>
+  );
+}
+
+const STATE_ORDER: Record<SprintInfo['state'], number> = { active: 0, future: 1, closed: 2 };
+
+/**
+ * Sprints en los que está la restricción o lo que bloquea. Los activos primero,
+ * luego futuros y cerrados; los heredados de lo restringido van en gris.
+ */
+function SprintCell({ model, r }: { model: Model; r: Restriction }) {
+  const sprints = r.sprintIds
+    .map((id) => model.sprintById.get(id))
+    .filter((x): x is SprintInfo => x !== undefined)
+    .sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || (b.startDate ?? '').localeCompare(a.startDate ?? ''));
+  if (sprints.length === 0) return <span className="text-muted">Sin sprint</span>;
+  return (
+    <>
+      {sprints.map((s) => {
+        const own = r.ownSprintIds.includes(s.id);
+        return (
+          <div
+            key={s.id}
+            className={own ? undefined : 'text-ink-2'}
+            title={own ? undefined : 'La restricción no está en este sprint, pero bloquea una actividad que sí lo está'}
+          >
+            {s.name}
+            {s.state === 'active' && (
+              <>
+                {' '}
+                <Badge tone="accent">Activo</Badge>
+              </>
+            )}
+            {!own && <span className="text-xs text-muted"> (lo bloqueado)</span>}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Selector de sprint: todos, activos, sin sprint, o uno concreto por proyecto. */
+function SprintSelect({
+  model,
+  project,
+  value,
+  onChange,
+}: {
+  model: Model;
+  project: string | null;
+  value: RestrictionSprintFilter;
+  onChange: (value: string) => void;
+}) {
+  const projects = model.projects.filter((p) => !project || p.key === project);
+  const groups: [string, SprintInfo['state']][] = [
+    ['activo', 'active'],
+    ['futuros', 'future'],
+    ['cerrados', 'closed'],
+  ];
+  return (
+    <Field label="Sprint">
+      <select className="control" value={value === null ? '' : String(value)} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Todos</option>
+        <option value="activos">Sprints activos</option>
+        <option value="ninguno">Sin sprint</option>
+        {projects.flatMap((p) =>
+          groups.map(([g, state]) => {
+            const list = model.sprints.filter((s) => s.projectKey === p.key && s.state === state);
+            if (state === 'closed') list.reverse();
+            return list.length === 0 ? null : (
+              <optgroup key={`${p.key}-${state}`} label={`${p.label} · ${g}`}>
+                {list.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          }),
+        )}
+      </select>
+    </Field>
   );
 }

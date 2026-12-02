@@ -88,6 +88,8 @@ export interface RestrictedItem {
   assignee: { accountId: string; displayName: string } | null;
   /** Cómo se relaciona: la restricción es su subtarea o la vincula con "bloquea". */
   via: 'padre' | 'vinculo';
+  /** Sprints de la actividad restringida (las subtareas, los de su padre). */
+  sprintIds: number[];
 }
 
 /**
@@ -118,7 +120,12 @@ export interface Restriction {
   epicKey: string | null;
   /** Todos los épicos de lo restringido, sin repetir. */
   epicKeys: string[];
-  /** Heredados del padre, como las subtareas. */
+  /** Sprints de la propia restricción (heredados del padre, como las subtareas). */
+  ownSprintIds: number[];
+  /**
+   * Sprints a los que afecta: los propios más los de lo que restringe. Una
+   * restricción pertenece a un sprint si ella o algo que bloquea está en él.
+   */
   sprintIds: number[];
 }
 
@@ -326,7 +333,10 @@ export function buildModel(snapshot: Snapshot): Model {
   const restrictions: Restriction[] = [];
   const restrictedItem = (key: string, via: RestrictedItem['via']): RestrictedItem => {
     const target = issueByKey.get(key);
-    if (!target) return { key, summary: null, typeName: null, statusName: null, category: null, epicKey: null, assignee: null, via };
+    if (!target) {
+      return { key, summary: null, typeName: null, statusName: null, category: null, epicKey: null, assignee: null, via, sprintIds: [] };
+    }
+    const targetMembership = target.level === 'subtask' && target.parentKey ? issueByKey.get(target.parentKey) ?? target : target;
     return {
       key,
       summary: target.summary,
@@ -336,6 +346,7 @@ export function buildModel(snapshot: Snapshot): Model {
       epicKey: target.level === 'epic' ? target.key : epicOf(target),
       assignee: target.assignee,
       via,
+      sprintIds: targetMembership.sprintIds.filter((id) => !excludedSprintIds.has(id)),
     };
   };
   for (const issue of snapshot.issues) {
@@ -357,7 +368,8 @@ export function buildModel(snapshot: Snapshot): Model {
       if (byType) excludedIssues++; // las de 'bloqueo' ya se contaron como actividades
       continue;
     }
-    const membership = parent ?? issue;
+    const membership = issue.level === 'subtask' && issue.parentKey ? issueByKey.get(issue.parentKey) ?? issue : issue;
+    const ownSprintIds = membership.sprintIds.filter((id) => !excludedSprintIds.has(id));
     restrictions.push({
       key: issue.key,
       kind: byType ? 'tipo' : 'bloqueo',
@@ -375,7 +387,8 @@ export function buildModel(snapshot: Snapshot): Model {
       restricts,
       epicKey,
       epicKeys: epicKey && !epicKeys.includes(epicKey) ? [epicKey, ...epicKeys] : epicKeys,
-      sprintIds: membership.sprintIds.filter((id) => !excludedSprintIds.has(id)),
+      ownSprintIds,
+      sprintIds: [...new Set([...ownSprintIds, ...restricts.flatMap((t) => t.sprintIds)])],
     });
   }
   restrictions.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
