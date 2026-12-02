@@ -38,6 +38,8 @@ export interface Unit {
   membershipKey: string;
   created: number;
   statusCategoryChanged: number | null;
+  /** Razón de no cumplimiento de Jira; las subtareas sin razón propia usan la del padre. */
+  nonComplianceReason: string | null;
 }
 
 export type DurationIssue = 'sin-fechas' | 'solo-inicio' | 'solo-fin' | 'fechas-invertidas' | null;
@@ -293,6 +295,7 @@ export function buildModel(snapshot: Snapshot): Model {
     membershipKey: membership.key,
     created: Date.parse(issue.created),
     statusCategoryChanged: ts(issue.statusCategoryChanged),
+    nonComplianceReason: issue.nonComplianceReason ?? (membership !== issue ? membership.nonComplianceReason ?? null : null),
   });
 
   for (const issue of snapshot.issues) {

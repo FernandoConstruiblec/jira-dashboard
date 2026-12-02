@@ -48,7 +48,18 @@ export interface DashboardConfig {
   statusMap: Record<string, Category>;
   /** Categorías que no se muestran mientras no tengan actividades. */
   hideEmptyCategories: Category[];
-  fields: { sprint: string; startDate: string };
+  /**
+   * IDs de campos de Jira. `nonComplianceReason` es opcional y admite varios IDs
+   * (los proyectos gestionados por el equipo crean cada uno su propio campo).
+   * El backend agrega además los campos que encuentra por nombre
+   * (`nonComplianceReasonFieldName`).
+   */
+  fields: { sprint: string; startDate: string; nonComplianceReason?: string | string[] };
+  /**
+   * Nombre del campo «Razón de no cumplimiento» en Jira. Se aceptan los campos
+   * cuyo nombre empieza así (p. ej. «Razón de no cumplimiento (RNC)»).
+   */
+  nonComplianceReasonFieldName?: string;
   duration: { mode: 'businessDays' | 'calendarDays'; holidays: Holiday[] };
   people: PersonConfig[];
   /**
@@ -93,6 +104,8 @@ export interface SnapshotIssue {
   sprintIds: number[];
   /** Etiquetas de Jira. En restricciones indican quién debe levantarla. */
   labels: string[];
+  /** Razón de no cumplimiento (texto plano) o null si está vacía. */
+  nonComplianceReason: string | null;
   /** Vínculos con otras incidencias (p. ej. "Blocks"). */
   links: IssueLinkRef[];
 }

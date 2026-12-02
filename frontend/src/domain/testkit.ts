@@ -32,6 +32,7 @@ export const config: DashboardConfig = {
   ],
   includeUnassigned: true,
   restrictionIssueTypes: ['Restricciones', 'Restricción'],
+  restrictionOwnerLabels: {},
 };
 
 /** La misma configuración sin nadie en includeInMetrics: se cuentan todas las personas. */
@@ -63,6 +64,8 @@ export function issue(input: IssueInput): SnapshotIssue {
     dueDate: null,
     sprintIds: [],
     links: [],
+    labels: [],
+    nonComplianceReason: null,
     ...input,
   };
 }

@@ -101,7 +101,15 @@ export function validateConfig(raw: unknown): DashboardConfig {
     projects: c.projects!,
     statusMap,
     hideEmptyCategories: hide,
-    fields: c.fields!,
+    fields: {
+      ...c.fields!,
+      ...(Array.isArray(c.fields!.nonComplianceReason)
+        ? { nonComplianceReason: [...c.fields!.nonComplianceReason] }
+        : {}),
+    },
+    ...(typeof c.nonComplianceReasonFieldName === 'string' && c.nonComplianceReasonFieldName.trim()
+      ? { nonComplianceReasonFieldName: c.nonComplianceReasonFieldName.trim() }
+      : {}),
     duration: { mode, holidays },
     people: c.people ?? [],
     includeUnassigned,

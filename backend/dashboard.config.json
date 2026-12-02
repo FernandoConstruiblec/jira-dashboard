@@ -39,7 +39,8 @@
   ],
   "fields": {
     "sprint": "customfield_10020",
-    "startDate": "customfield_10015"
+    "startDate": "customfield_10015",
+    "nonComplianceReason": ["customfield_10270", "customfield_10271"]
   },
   "duration": {
     "mode": "businessDays",

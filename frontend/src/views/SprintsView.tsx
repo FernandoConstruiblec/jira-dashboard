@@ -50,17 +50,32 @@ export function SprintsView({ model }: { model: Model }) {
   const categories = visibleCategories(executed.map((m) => m.counts), model.config);
   const summaries = projectSprintSummaries(model, metrics).filter((s) => !filters.project || s.projectKey === filters.project);
 
-  const detailId = Number(params.get('detalle'));
-  const detail = metrics.find((m) => m.sprint.id === detailId) ?? metrics.find((m) => m.sprint.state === 'active') ?? executed.at(-1);
-  const select = (id: number) =>
+  // Un detalle por proyecto (o solo el del proyecto filtrado). Por defecto, su
+  // sprint activo; si no tiene, el último iniciado; si tampoco, el primero futuro.
+  const detailProjects = model.projects.filter((p) => !filters.project || p.key === filters.project);
+  const details = detailProjects.flatMap((p) => {
+    const own = metrics.filter((m) => m.sprint.projectKey === p.key);
+    const chosen = own.find((m) => m.sprint.id === Number(params.get(`detalle_${p.key}`)));
+    const m =
+      chosen ??
+      own.find((x) => x.sprint.state === 'active') ??
+      own.filter((x) => x.sprint.state !== 'future').at(-1) ??
+      own.find((x) => x.sprint.state === 'future');
+    return m ? [{ projectKey: p.key, m, options: own }] : [];
+  });
+  const selectedIds = new Set(details.map((d) => d.m.sprint.id));
+  const select = (id: number) => {
+    const sprint = model.sprintById.get(id);
+    if (!sprint) return;
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
-        n.set('detalle', String(id));
+        n.set(`detalle_${sprint.projectKey}`, String(id));
         return n;
       },
       { replace: true },
     );
+  };
 
   const [allSprints, setAllSprints] = useState(false);
   const chartRows = executed.slice().reverse().slice(0, allSprints ? undefined : RECENT_SPRINTS);
@@ -138,7 +153,7 @@ export function SprintsView({ model }: { model: Model }) {
         </Card>
       </div>
 
-      <Card title="Comparativo de sprints" subtitle="Selecciona un sprint para ver su detalle.">
+      <Card title="Comparativo de sprints" subtitle="Selecciona un sprint para ver sus actividades abajo.">
         <TableScroll>
           <table className="data-table">
             <thead>
@@ -170,7 +185,7 @@ export function SprintsView({ model }: { model: Model }) {
                   <tr
                     key={m.sprint.id}
                     onClick={() => select(m.sprint.id)}
-                    className={`cursor-pointer ${detail?.sprint.id === m.sprint.id ? 'bg-surface-2' : ''}`}
+                    className={`cursor-pointer ${selectedIds.has(m.sprint.id) ? 'bg-surface-2' : ''}`}
                   >
                     <td className="whitespace-nowrap">
                       <button type="button" className="text-left text-accent hover:underline" onClick={() => select(m.sprint.id)}>
@@ -205,7 +220,9 @@ export function SprintsView({ model }: { model: Model }) {
         </TableScroll>
       </Card>
 
-      {detail && <SprintDetail model={model} m={detail} />}
+      {details.map((d) => (
+        <SprintDetail key={d.projectKey} model={model} m={d.m} options={d.options} onSelect={select} />
+      ))}
     </div>
   );
 }
@@ -334,8 +351,51 @@ function CombinedSprints({ model, metrics }: { model: Model; metrics: SprintMetr
   );
 }
 
-function SprintDetail({ model, m }: { model: Model; m: SprintMetrics }) {
+function SprintDetail({
+  model,
+  m,
+  options,
+  onSelect,
+}: {
+  model: Model;
+  m: SprintMetrics;
+  options: SprintMetrics[];
+  onSelect: (id: number) => void;
+}) {
   const s = m.sprint;
+  // Arrastradas: venían pendientes de un sprint anterior cerrado (entraran al
+  // iniciar este sprint o al cerrarse el anterior).
+  const carried = m.scope
+    .filter((su) => su.carriedFrom !== null)
+    .sort((a, b) => a.unit.key.localeCompare(b.unit.key, undefined, { numeric: true }));
+  const missingReason = carried.filter((su) => !su.unit.nonComplianceReason).length;
+  const groups: [string, SprintMetrics[]][] = [
+    ['Activo', options.filter((o) => o.sprint.state === 'active')],
+    ['Futuros', options.filter((o) => o.sprint.state === 'future')],
+    ['Cerrados', options.filter((o) => o.sprint.state === 'closed').reverse()],
+  ];
+  const picker = (
+    <label className="flex items-center gap-2 text-xs text-ink-2">
+      Sprint
+      <select
+        className="rounded-md border border-line bg-surface px-2 py-1 text-sm text-ink"
+        value={s.id}
+        onChange={(e) => onSelect(Number(e.target.value))}
+      >
+        {groups
+          .filter(([, l]) => l.length > 0)
+          .map(([g, l]) => (
+            <optgroup key={g} label={g}>
+              {l.map((o) => (
+                <option key={o.sprint.id} value={o.sprint.id}>
+                  {o.sprint.name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+      </select>
+    </label>
+  );
   const refLabel = m.mode === 'planificado' ? 'Estado actual' : s.state === 'closed' ? 'Estado al cierre' : 'Estado actual';
   const order: SprintUnit['join'][] = ['comprometida', 'arrastrada', 'agregada'];
   const scope = m.scope.slice().sort((a, b) => order.indexOf(a.join) - order.indexOf(b.join) || a.unit.key.localeCompare(b.unit.key, undefined, { numeric: true }));
@@ -351,6 +411,7 @@ function SprintDetail({ model, m }: { model: Model; m: SprintMetrics }) {
         </span>
       }
       subtitle={`${formatDateTime(s.startDate)} → ${formatDateTime(s.completeDate ?? s.endDate)}${s.goal ? ` · Objetivo: ${s.goal}` : ''}`}
+      actions={picker}
     >
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         <Kpi label="Comprometidas al inicio" value={fmtInt(m.committed)} />
@@ -371,6 +432,56 @@ function SprintDetail({ model, m }: { model: Model; m: SprintMetrics }) {
         </div>
       )}
 
+      {carried.length > 0 && (
+        <div className="mb-4">
+          <h3 className="mb-1 text-xs font-semibold text-ink">
+            Arrastradas de sprints anteriores ({fmtInt(carried.length)})
+          </h3>
+          <p className="mb-2 text-xs text-ink-2">
+            No se completaron en su sprint y pasaron a este. La razón viene del campo «Razón de no cumplimiento» de Jira.
+          </p>
+          <TableScroll>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Actividad</th>
+                  <th>Viene de</th>
+                  <th>Responsable</th>
+                  <th>{refLabel}</th>
+                  <th>Razón de no cumplimiento</th>
+                </tr>
+              </thead>
+              <tbody>
+                {carried.map((su) => (
+                  <tr key={su.unit.key}>
+                    <td className="min-w-[16rem]">
+                      <IssueLink model={model} issueKey={su.unit.key} /> <span className="text-ink-2">{su.unit.summary}</span>
+                    </td>
+                    <td className="whitespace-nowrap">{model.sprintById.get(su.carriedFrom!)?.name ?? `#${su.carriedFrom}`}</td>
+                    <td className="whitespace-nowrap">{su.unit.assignee?.displayName ?? <span className="text-muted">Sin asignar</span>}</td>
+                    <td className="whitespace-nowrap">
+                      <CategoryTag c={su.categoryAtRef} />
+                    </td>
+                    <td className="min-w-[16rem] whitespace-pre-line">
+                      {su.unit.nonComplianceReason ?? <Badge tone="warn">Sin registrar</Badge>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+          {missingReason > 0 && (
+            <div className="mt-2">
+              <Notice tone="warn">
+                {plural(missingReason, 'actividad arrastrada no tiene', 'actividades arrastradas no tienen')} razón de no
+                cumplimiento en Jira.
+              </Notice>
+            </div>
+          )}
+        </div>
+      )}
+
+      <h3 className="mb-2 text-xs font-semibold text-ink">Todas las actividades del sprint ({fmtInt(scope.length)})</h3>
       <TableScroll>
         <table className="data-table">
           <thead>
@@ -422,6 +533,7 @@ function SprintDetail({ model, m }: { model: Model; m: SprintMetrics }) {
                   <th>Salió</th>
                   <th>Pasó a</th>
                   <th>Estado actual</th>
+                  <th>Razón de no cumplimiento</th>
                 </tr>
               </thead>
               <tbody>
@@ -434,6 +546,9 @@ function SprintDetail({ model, m }: { model: Model; m: SprintMetrics }) {
                     <td>{r.movedTo.map((id) => model.sprintById.get(id)?.name ?? `#${id}`).join(', ') || 'Backlog'}</td>
                     <td>
                       <CategoryTag c={r.unit.category} />
+                    </td>
+                    <td className="min-w-[14rem] whitespace-pre-line">
+                      {r.unit.nonComplianceReason ?? <span className="text-muted">—</span>}
                     </td>
                   </tr>
                 ))}

@@ -10,6 +10,12 @@ import type {
 } from '../contract/snapshot';
 import type { RawChangeHistory, RawDump, RawIssue, RawIssueLink, RawSprint } from '../jira/jira.types';
 
+/** IDs configurados del campo «Razón de no cumplimiento» (puede haber uno por proyecto). */
+export function reasonFieldIds(cfg: DashboardConfig): string[] {
+  const v = cfg.fields.nonComplianceReason;
+  return v === undefined ? [] : Array.isArray(v) ? v : [v];
+}
+
 /** Campos que se piden a Jira para cada incidencia. */
 export function issueFields(cfg: DashboardConfig): string[] {
   return [
@@ -26,6 +32,7 @@ export function issueFields(cfg: DashboardConfig): string[] {
     'issuelinks',
     cfg.fields.sprint,
     cfg.fields.startDate,
+    ...reasonFieldIds(cfg),
   ];
 }
 
@@ -43,6 +50,46 @@ export function toIsoUtc(value: unknown): string | null {
   const fixed = value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
   const d = new Date(fixed);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/**
+ * Texto plano de un campo de Jira: cadena, documento ADF (párrafo en la API v3),
+ * opción ({ value }) o lista de opciones. null si queda vacío.
+ */
+export function fieldText(value: unknown): string | null {
+  const parts: string[] = [];
+  const walk = (v: unknown): void => {
+    if (v === null || v === undefined) return;
+    if (typeof v === 'string' || typeof v === 'number') {
+      parts.push(String(v));
+      return;
+    }
+    if (Array.isArray(v)) {
+      v.forEach(walk);
+      return;
+    }
+    if (typeof v !== 'object') return;
+    const o = v as { type?: string; text?: string; value?: unknown; content?: unknown[]; name?: string };
+    if (o.type === 'doc' || Array.isArray(o.content)) {
+      // ADF: concatenar texto; cada bloque (párrafo, ítem) en su propia línea.
+      if (typeof o.text === 'string') parts.push(o.text);
+      if (o.type === 'hardBreak') parts.push('\n');
+      for (const c of o.content ?? []) walk(c);
+      if (o.type && o.type !== 'doc' && o.type !== 'text' && Array.isArray(o.content)) parts.push('\n');
+      return;
+    }
+    if (typeof o.text === 'string') parts.push(o.text);
+    else if (o.value !== undefined) walk(o.value);
+    else if (typeof o.name === 'string') parts.push(o.name);
+  };
+  walk(value);
+  const text = parts
+    .join('')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n');
+  return text || null;
 }
 
 /** Fecha sin hora (YYYY-MM-DD) o null. */
@@ -100,6 +147,7 @@ export function normalizeIssue(raw: RawIssue, cfg: DashboardConfig): SnapshotIss
     startDate: toDateOnly(f[cfg.fields.startDate]),
     dueDate: toDateOnly(f.duedate),
     sprintIds: [...new Set(sprintIds)],
+    nonComplianceReason: reasonFieldIds(cfg).reduce<string | null>((acc, id) => acc ?? fieldText(f[id]), null),
     labels: Array.isArray(f.labels) ? f.labels.filter((l): l is string => typeof l === 'string') : [],
     links: normalizeLinks(f.issuelinks),
   };

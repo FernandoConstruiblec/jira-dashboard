@@ -75,6 +75,11 @@ export class JiraClient {
     }
   }
 
+  /** Todos los campos del sitio (GET /rest/api/3/field). */
+  async fields(): Promise<{ id: string; name: string }[]> {
+    return this.request('GET', '/rest/api/3/field');
+  }
+
   /** Todas las incidencias de un JQL, paginando con nextPageToken. */
   async searchAll(jql: string, fields: string[]): Promise<RawIssue[]> {
     const out: RawIssue[] = [];

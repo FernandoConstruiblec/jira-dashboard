@@ -5,7 +5,7 @@ import { loadConfig } from '../config/dashboard-config';
 import type { DashboardConfig, Snapshot } from '../contract/snapshot';
 import { JiraClient, JiraError, mapWithConcurrency } from '../jira/jira.client';
 import type { RawChangeHistory, RawDump, RawIssue } from '../jira/jira.types';
-import { buildSnapshot, issueFields } from './normalize';
+import { buildSnapshot, issueFields, reasonFieldIds } from './normalize';
 
 const PER_ISSUE_CONCURRENCY = 6;
 
@@ -75,6 +75,7 @@ export class SyncService {
 
   private async download(cfg: DashboardConfig): Promise<RawDump> {
     const jira = this.client();
+    await this.resolveReasonField(jira, cfg);
     const fields = issueFields(cfg);
     const issues: RawIssue[] = [];
     const sprints: RawDump['sprints'] = {};
@@ -98,6 +99,30 @@ export class SyncService {
 
     const history = await this.downloadHistory(jira, cfg, issues);
     return { issues, sprints, statuses, projectNames, ...history };
+  }
+
+  /**
+   * Busca por nombre (sin distinguir mayúsculas ni tildes) los campos «Razón de
+   * no cumplimiento» del sitio y los suma a los configurados. En proyectos
+   * gestionados por el equipo cada proyecto tiene su propio campo, así que
+   * puede haber varios; se acepta cualquier nombre que empiece igual
+   * («Razón de no cumplimiento (RNC)»).
+   */
+  private async resolveReasonField(jira: JiraClient, cfg: DashboardConfig): Promise<void> {
+    const name = cfg.nonComplianceReasonFieldName ?? 'Razón de no cumplimiento';
+    const wanted = normalizeName(name);
+    try {
+      const found = (await jira.fields()).filter((f) => normalizeName(f.name).startsWith(wanted));
+      const ids = [...new Set([...reasonFieldIds(cfg), ...found.map((f) => f.id)])];
+      if (ids.length) cfg.fields.nonComplianceReason = ids;
+      if (found.length) {
+        this.logger.log(`Campos «${name}» encontrados: ${found.map((f) => `${f.id} (${f.name})`).join(', ')}`);
+      } else if (!ids.length) {
+        this.logger.warn(`No existe un campo llamado «${name}» en Jira.`);
+      }
+    } catch (e) {
+      this.logger.warn(`No se pudo leer la lista de campos de Jira: ${(e as Error).message}`);
+    }
   }
 
   /**
@@ -144,6 +169,10 @@ export class SyncService {
       return { changelogs: null, historyMethod: null, historyError: message };
     }
   }
+}
+
+function normalizeName(s: string): string {
+  return s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 }
 
 function readJson<T>(file: string, fallback?: T): T {

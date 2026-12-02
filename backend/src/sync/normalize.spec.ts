@@ -2,6 +2,7 @@ import { validateConfig } from '../config/dashboard-config';
 import type { RawDump, RawIssue } from '../jira/jira.types';
 import {
   buildSnapshot,
+  fieldText,
   issueFields,
   issueLevel,
   normalizeChangelog,
@@ -206,5 +207,51 @@ describe('buildSnapshot', () => {
 
   it('expone estados con su categoría de Jira para revisar el mapeo', () => {
     expect(snap.statuses).toEqual([{ projectKey: 'SGCC', id: '10219', name: 'Listo', jiraCategory: 'done' }]);
+  });
+});
+
+describe('razón de no cumplimiento', () => {
+  it('convierte ADF, cadenas y opciones a texto plano', () => {
+    expect(
+      fieldText({
+        type: 'doc',
+        version: 1,
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: 'Falta acceso' }, { type: 'text', text: ' al servidor' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Proveedor sin respuesta' }] },
+        ],
+      }),
+    ).toBe('Falta acceso al servidor\nProveedor sin respuesta');
+    expect(fieldText('  Bloqueo externo ')).toBe('Bloqueo externo');
+    expect(fieldText({ value: 'Dependencia' })).toBe('Dependencia');
+    expect(fieldText({ type: 'doc', content: [] })).toBeNull();
+    expect(fieldText(null)).toBeNull();
+  });
+
+  it('se pide y se normaliza solo si el campo está configurado', () => {
+    const withReason = validateConfig({ ...cfg, fields: { ...cfg.fields, nonComplianceReason: 'customfield_10300' } });
+    expect(issueFields(withReason)).toContain('customfield_10300');
+    expect(issueFields(cfg)).not.toContain('customfield_10300');
+    const issue = normalizeIssue(raw('CSE-5', { customfield_10300: 'Sin datos del cliente' }), withReason);
+    expect(issue.nonComplianceReason).toBe('Sin datos del cliente');
+    expect(normalizeIssue(raw('CSE-5', { customfield_10300: 'x' }), cfg).nonComplianceReason).toBeNull();
+  });
+
+  it('admite un campo por proyecto y usa el que tenga valor', () => {
+    const multi = validateConfig({
+      ...cfg,
+      fields: { ...cfg.fields, nonComplianceReason: ['customfield_10270', 'customfield_10271'] },
+    });
+    expect(issueFields(multi)).toEqual(expect.arrayContaining(['customfield_10270', 'customfield_10271']));
+    const sgcc = normalizeIssue(raw('SGCC-8', { customfield_10270: 'Falta de insumos' }), multi);
+    const cse = normalizeIssue(
+      raw('CSE-8', {
+        customfield_10270: null,
+        customfield_10271: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Cambio de prioridad' }] }] },
+      }),
+      multi,
+    );
+    expect(sgcc.nonComplianceReason).toBe('Falta de insumos');
+    expect(cse.nonComplianceReason).toBe('Cambio de prioridad');
   });
 });

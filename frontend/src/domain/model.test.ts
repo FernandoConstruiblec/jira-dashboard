@@ -141,6 +141,25 @@ describe('duración de épicos', () => {
   });
 });
 
+describe('razón de no cumplimiento', () => {
+  const model = buildModel(
+    snapshot([
+      epic('SGCC-1', '2026-10-29', '2026-11-06'),
+      issue({ key: 'SGCC-40', parentKey: 'SGCC-1', nonComplianceReason: 'Falta información del cliente' }),
+      issue({ key: 'SGCC-41', level: 'subtask', parentKey: 'SGCC-40' }),
+      issue({ key: 'SGCC-42', level: 'subtask', parentKey: 'SGCC-40', nonComplianceReason: 'Propia' }),
+      issue({ key: 'SGCC-43', parentKey: 'SGCC-1' }),
+    ]),
+  );
+  const reason = (k: string) => model.units.find((u) => u.key === k)?.nonComplianceReason;
+
+  it('las subtareas sin razón propia usan la de su HU', () => {
+    expect(reason('SGCC-41')).toBe('Falta información del cliente');
+    expect(reason('SGCC-42')).toBe('Propia');
+    expect(reason('SGCC-43')).toBeNull();
+  });
+});
+
 describe('HU que bloquean a otras', () => {
   const model = buildModel(
     snapshot([

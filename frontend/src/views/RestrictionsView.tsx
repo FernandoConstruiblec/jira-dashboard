@@ -20,8 +20,10 @@ function StatusTag({ name, category }: { name: string; category: UnitCategory })
 }
 
 /**
- * Restricciones: impedimentos externos registrados en Jira (tipo «Restricciones»).
- * No son actividades del equipo ni cuentan en ningún avance; se listan aparte.
+ * Restricciones, en dos grupos que no se mezclan:
+ * - por actividades externas: incidencias de tipo «Restricción» (no son UE);
+ * - por secuencia de actividades: HU/tareas que bloquean a otras con «bloquea»
+ *   (siguen contando en el avance como cualquier actividad).
  */
 export function RestrictionsView({ model }: { model: Model }) {
   const { filters } = useFilters();
@@ -32,96 +34,137 @@ export function RestrictionsView({ model }: { model: Model }) {
   const today = new Date(model.generatedAt).toISOString().slice(0, 10);
   const types = model.config.restrictionIssueTypes ?? [];
   const filtered = list.length !== model.restrictions.length;
+  const byKind = (k: Restriction['kind']) => list.filter((r) => r.kind === k);
+  const external = byKind('tipo');
+  const sequence = byKind('bloqueo');
+  const openOf = (l: Restriction[]) => l.filter(isOpen).length;
 
   return (
     <div className="space-y-4">
       {/* Las restricciones son externas: no se filtran por persona. */}
       <FilterBar model={model} hide={['person']} />
 
-      <p className="text-xs text-ink-2">
-        Impedimentos registrados en Jira como {types.map((t) => `«${t}»`).join(' o ') || 'restricciones'} (no cuentan en el
-        avance, en los sprints ni en la carga de las personas), y actividades del equipo que bloquean a otras con el vínculo
-        «bloquea» (siguen contando en el avance como cualquier actividad).
-      </p>
-
       {model.restrictions.length === 0 ? (
         <Card title="Sin restricciones registradas">
           <div className="space-y-2 text-sm text-ink-2">
             <p>Todavía no hay restricciones registradas en Jira para los proyectos del dashboard.</p>
-            <p>Para registrar una:</p>
+            <p>Hay dos formas de registrarlas:</p>
             <ol className="list-decimal space-y-1 pl-5">
               <li>
-                Abre en Jira la historia o tarea que está bloqueada y crea una subtarea de tipo{' '}
-                <strong className="text-ink">«{types[0] ?? 'Restricciones'}»</strong> dentro de ella, describiendo qué se
-                espera y de quién.
+                <strong className="text-ink">{KIND_LABEL.tipo}:</strong> en la historia o tarea bloqueada, crea una subtarea de
+                tipo <strong className="text-ink">«{types[0] ?? 'Restricciones'}»</strong> describiendo qué se espera y de
+                quién. Indica con una etiqueta quién debe levantarla.
               </li>
               <li>
-                Si la restricción afecta a otras incidencias, vincúlala con ellas usando el vínculo{' '}
-                <strong className="text-ink">«bloquea»</strong> (<em>blocks</em>).
+                <strong className="text-ink">{KIND_LABEL.bloqueo}:</strong> vincula la HU o tarea que debe terminarse primero con
+                la que espera, usando el vínculo <strong className="text-ink">«bloquea»</strong> (<em>blocks</em>).
               </li>
-              <li>Cuando se resuelva, pásala a un estado terminado. Aparecerá aquí en la siguiente actualización de datos.</li>
             </ol>
           </div>
         </Card>
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            <Kpi label="Restricciones" value={fmtInt(summary.total)} hint={filtered ? `de ${fmtInt(model.restrictions.length)} en total` : undefined} />
-            <Kpi label="Abiertas" value={fmtInt(summary.open)} hint="sin resolver" />
+            <Kpi
+              label={KIND_LABEL.tipo}
+              value={fmtInt(openOf(external))}
+              hint={`abiertas de ${fmtInt(external.length)}`}
+            />
+            <Kpi
+              label={KIND_LABEL.bloqueo}
+              value={fmtInt(openOf(sequence))}
+              hint={`abiertas de ${fmtInt(sequence.length)}`}
+            />
+            <Kpi label="Total abiertas" value={fmtInt(summary.open)} hint={filtered ? `de ${fmtInt(model.restrictions.length)} en total` : 'sin resolver'} />
             <Kpi label="Resueltas" value={fmtInt(summary.resolved)} swatch={CATEGORY_COLOR.COMPLETADA} />
             {categories.map((c) => (
               <Kpi key={c} label={CATEGORY_LABEL[c]} value={fmtInt(summary.counts[c])} swatch={CATEGORY_COLOR[c]} />
             ))}
           </div>
 
-          <Card
-            title="Detalle de restricciones"
-            subtitle="Primero las abiertas, de la más antigua a la más reciente. Días abierta: hasta hoy si sigue abierta, o hasta su resolución."
-          >
-            <TableScroll>
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Restricción</th>
-                    <th>Proyecto</th>
-                    <th>Estado</th>
-                    <th>Restringe / bloquea a</th>
-                    <th>Épico</th>
-                    <th>Encargado de levantarla</th>
-                    <th>Creada</th>
-                    <th className="num">Días abierta</th>
-                    <th>Vencimiento</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {list.map((r) => (
-                    <RestrictionRow key={r.key} model={model} r={r} projectLabel={label.get(r.projectKey) ?? r.projectKey} today={today} />
-                  ))}
-                  {list.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="text-center text-ink-2">
-                        No hay restricciones con los filtros actuales.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </TableScroll>
-          </Card>
-
-          {list.some((r) => r.restricts.length === 0) && (
+          <RestrictionTable
+            model={model}
+            kind="tipo"
+            list={external}
+            label={label}
+            today={today}
+            subtitle={`Impedimentos ajenos al equipo, registrados en Jira como ${types.map((t) => `«${t}»`).join(' o ') || 'restricciones'}. No cuentan en el avance, en los sprints ni en la carga de las personas.`}
+          />
+          {external.some((r) => r.restricts.length === 0) && (
             <Notice tone="warn">
-              {plural(
-                list.filter((r) => r.restricts.length === 0).length,
-                'restricción no indica',
-                'restricciones no indican',
-              )}{' '}
+              {plural(external.filter((r) => r.restricts.length === 0).length, 'restricción externa no indica', 'restricciones externas no indican')}{' '}
               a qué afecta. Conviene crearlas como subtarea de la historia o tarea bloqueada, o vincularlas con «bloquea».
             </Notice>
           )}
+
+          <RestrictionTable
+            model={model}
+            kind="bloqueo"
+            list={sequence}
+            label={label}
+            today={today}
+            subtitle="HU o tareas del equipo que deben terminarse antes que otras (vínculo «bloquea» en Jira). Siguen contando en el avance como cualquier actividad; las levanta su responsable."
+          />
         </>
       )}
     </div>
+  );
+}
+
+export const KIND_LABEL: Record<Restriction['kind'], string> = {
+  tipo: 'Por actividades externas',
+  bloqueo: 'Por secuencia de actividades',
+};
+
+function RestrictionTable({
+  model,
+  kind,
+  list,
+  label,
+  today,
+  subtitle,
+}: {
+  model: Model;
+  kind: Restriction['kind'];
+  list: Restriction[];
+  label: Map<string, string>;
+  today: string;
+  subtitle: string;
+}) {
+  const ext = kind === 'tipo';
+  return (
+    <Card title={`Restricciones ${KIND_LABEL[kind].toLowerCase()} (${fmtInt(list.length)})`} subtitle={subtitle}>
+      <TableScroll>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>{ext ? 'Restricción' : 'Actividad que bloquea'}</th>
+              <th>Proyecto</th>
+              <th>Estado</th>
+              <th>{ext ? 'Restringe a' : 'Bloquea a'}</th>
+              <th>Épico</th>
+              <th>{ext ? 'Encargado de levantarla' : 'Responsable'}</th>
+              <th>Creada</th>
+              <th className="num">Días abierta</th>
+              <th>Vencimiento</th>
+            </tr>
+          </thead>
+          <tbody>
+            {list.map((r) => (
+              <RestrictionRow key={r.key} model={model} r={r} projectLabel={label.get(r.projectKey) ?? r.projectKey} today={today} />
+            ))}
+            {list.length === 0 && (
+              <tr>
+                <td colSpan={9} className="text-center text-ink-2">
+                  No hay restricciones {KIND_LABEL[kind].toLowerCase()} con los filtros actuales.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </TableScroll>
+      <p className="mt-2 text-xs text-muted">Primero las abiertas, de la más antigua a la más reciente. Días abierta: hasta hoy si sigue abierta, o hasta su resolución.</p>
+    </Card>
   );
 }
 
@@ -140,11 +183,7 @@ function RestrictionRow({ model, r, projectLabel, today }: { model: Model; r: Re
     <tr>
       <td className="min-w-[16rem]">
         <IssueLink model={model} issueKey={r.key} /> <span className="text-ink-2">{r.summary}</span>
-        {r.kind === 'bloqueo' && (
-          <div className="mt-0.5">
-            <Badge tone="warn">{r.typeName || 'Actividad'} que bloquea</Badge>
-          </div>
-        )}
+        {r.kind === 'bloqueo' && r.typeName && <div className="text-xs text-muted">{r.typeName}</div>}
       </td>
       <td className="whitespace-nowrap">
         <span className="inline-flex items-center gap-1.5">
