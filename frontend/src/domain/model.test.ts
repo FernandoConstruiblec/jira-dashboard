@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { durationDays } from './dates';
 import { buildModel } from './model';
-import { ANGEL, blocks, configAllPeople, epic, FERNANDO, issue, OTRO, PAMELA, done, restriction, snapshot, sprint } from './testkit';
+import { ANGEL, blocks, config, configAllPeople, epic, FERNANDO, issue, OTRO, PAMELA, done, restriction, snapshot, sprint } from './testkit';
 
 describe('unidades de ejecución', () => {
   const model = buildModel(
