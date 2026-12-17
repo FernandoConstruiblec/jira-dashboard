@@ -20,8 +20,11 @@ export interface ProjectConfig {
   excludeEpics?: string[];
   /** Sprints cuyo nombre contiene este texto (sin distinguir mayúsculas) quedan fuera. */
   excludeSprintPattern?: string;
-  /** Las restricciones con alguna de estas etiquetas no se consideran (sin distinguir mayúsculas). */
-  excludeRestrictionLabels?: string[];
+  /**
+   * Las incidencias con alguna de estas etiquetas no se consideran, ni lo que cuelga
+   * de ellas: épicos, actividades y restricciones (sin distinguir mayúsculas).
+   */
+  excludeLabels?: string[];
 }
 
 export interface PersonConfig {

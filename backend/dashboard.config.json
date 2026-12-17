@@ -4,7 +4,7 @@
       "key": "SGCC",
       "label": "SGCC",
       "boardId": 167,
-      "excludeRestrictionLabels": [
+      "excludeLabels": [
         "no-se-hara"
       ]
     },

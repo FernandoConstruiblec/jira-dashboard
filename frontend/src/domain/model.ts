@@ -228,12 +228,30 @@ export function buildModel(snapshot: Snapshot): Model {
   const restrictionTypes = new Set((config.restrictionIssueTypes ?? []).map(normalizeName));
   const isRestriction = (i: SnapshotIssue) => i.level !== 'epic' && restrictionTypes.has(normalizeName(i.typeName));
 
+  // --- Etiquetas descartadas (p. ej. «no-se-hara») ---------------------------
+  const discardedLabels = new Map(
+    config.projects.map((p) => [p.key, new Set((p.excludeLabels ?? []).map((l) => l.toLowerCase()))]),
+  );
+  const hasDiscardedLabel = (i: SnapshotIssue) =>
+    (i.labels ?? []).some((l) => discardedLabels.get(i.projectKey)?.has(l.toLowerCase()));
+  /** Por su propia etiqueta o, si es subtarea, por la de su padre. Los épicos van en `excludedEpics`. */
+  const isDiscarded = (i: SnapshotIssue): boolean => {
+    if (hasDiscardedLabel(i)) return true;
+    const parent = i.level === 'subtask' && i.parentKey ? issueByKey.get(i.parentKey) : undefined;
+    return parent !== undefined && hasDiscardedLabel(parent);
+  };
+
   // --- Jerarquía ------------------------------------------------------------
   // Las restricciones no cuentan como subtareas: una historia cuyas únicas hijas
-  // son restricciones es su propia UE.
+  // son restricciones es su propia UE. Lo mismo con las subtareas descartadas.
+  let excludedIssues = 0;
   const childrenOf = new Map<string, SnapshotIssue[]>();
   for (const i of snapshot.issues) {
     if (i.level === 'subtask' && i.parentKey && !isRestriction(i)) {
+      if (isDiscarded(i)) {
+        excludedIssues++;
+        continue;
+      }
       const list = childrenOf.get(i.parentKey) ?? [];
       list.push(i);
       childrenOf.set(i.parentKey, list);
@@ -252,7 +270,10 @@ export function buildModel(snapshot: Snapshot): Model {
     return null;
   };
 
-  const excludedEpics = new Set(config.projects.flatMap((p) => p.excludeEpics ?? []));
+  const excludedEpics = new Set([
+    ...config.projects.flatMap((p) => p.excludeEpics ?? []),
+    ...snapshot.issues.filter((i) => i.level === 'epic' && hasDiscardedLabel(i)).map((i) => i.key),
+  ]);
 
   // Una incidencia sin épico queda fuera si todos sus sprints están excluidos
   // (p. ej. tareas sueltas de sprints IoT).
@@ -278,7 +299,6 @@ export function buildModel(snapshot: Snapshot): Model {
 
   // --- Unidades de ejecución ----------------------------------------------
   const units: Unit[] = [];
-  let excludedIssues = 0;
   let otherAssignees = 0;
   const addUnit = (u: Unit) => {
     if (counts(u)) units.push(u);
@@ -309,7 +329,7 @@ export function buildModel(snapshot: Snapshot): Model {
     if (issue.level !== 'standard' || isRestriction(issue)) continue;
     const epicKey = epicOf(issue);
     const subtasks = childrenOf.get(issue.key) ?? [];
-    if (isExcluded(issue, epicKey)) {
+    if (isDiscarded(issue) || isExcluded(issue, epicKey)) {
       excludedIssues += 1 + subtasks.length;
       continue;
     }
@@ -320,7 +340,7 @@ export function buildModel(snapshot: Snapshot): Model {
   // Subtareas cuyo padre no se descargó (no debería ocurrir): se cuentan solas.
   for (const issue of snapshot.issues) {
     if (issue.level !== 'subtask' || isRestriction(issue)) continue;
-    if (issue.parentKey && issueByKey.has(issue.parentKey)) continue;
+    if (issue.parentKey && (issueByKey.has(issue.parentKey) || isDiscarded(issue))) continue;
     if (isExcluded(issue, null)) {
       excludedIssues++;
       continue;
@@ -330,13 +350,7 @@ export function buildModel(snapshot: Snapshot): Model {
 
   // --- Restricciones --------------------------------------------------------
   // No pasan por el filtro de personas: son externas y se muestran todas.
-  // Salvo las que llevan una etiqueta descartada en su proyecto (p. ej. «no-se-hara»).
   const restrictions: Restriction[] = [];
-  const discardedLabels = new Map(
-    config.projects.map((p) => [p.key, new Set((p.excludeRestrictionLabels ?? []).map((l) => l.toLowerCase()))]),
-  );
-  const isDiscarded = (issue: SnapshotIssue) =>
-    (issue.labels ?? []).some((l) => discardedLabels.get(issue.projectKey)?.has(l.toLowerCase()));
   const restrictedItem = (key: string, via: RestrictedItem['via']): RestrictedItem => {
     const target = issueByKey.get(key);
     if (!target) {
@@ -359,7 +373,10 @@ export function buildModel(snapshot: Snapshot): Model {
     if (issue.level === 'epic') continue;
     const byType = isRestriction(issue);
     if (!byType && !(issue.links ?? []).some(isBlocksOutward)) continue;
-    if (isDiscarded(issue)) continue;
+    if (isDiscarded(issue)) {
+      if (byType) excludedIssues++;
+      continue;
+    }
     // Una actividad que bloquea no restringe a su padre: solo a lo que vincula.
     const parent = byType && issue.level === 'subtask' && issue.parentKey ? issueByKey.get(issue.parentKey) : undefined;
     const restricts: RestrictedItem[] = [];

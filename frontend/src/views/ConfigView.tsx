@@ -95,8 +95,8 @@ export function ConfigView({ model }: { model: Model }) {
                 <div className="text-xs text-ink-2">
                   {p.excludeEpics?.length ? `Épicos excluidos: ${p.excludeEpics.join(', ')}. ` : 'Sin épicos excluidos. '}
                   {p.excludeSprintPattern ? `Sprints excluidos: los que contienen «${p.excludeSprintPattern}». ` : ''}
-                  {p.excludeRestrictionLabels?.length
-                    ? `Restricciones excluidas: las que tienen la etiqueta ${p.excludeRestrictionLabels.map((l) => `«${l}»`).join(' o ')}.`
+                  {p.excludeLabels?.length
+                    ? `No se consideran los épicos, actividades y restricciones con la etiqueta ${p.excludeLabels.map((l) => `«${l}»`).join(' o ')}.`
                     : ''}
                 </div>
               </li>

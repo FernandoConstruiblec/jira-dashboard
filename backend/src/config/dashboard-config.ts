@@ -25,9 +25,9 @@ export function validateConfig(raw: unknown): DashboardConfig {
       if (!p?.label) errors.push(`projects[${i}].label es obligatorio.`);
       if (!Number.isInteger(p?.boardId))
         errors.push(`projects[${i}].boardId debe ser un número entero.`);
-      const labels: unknown = p?.excludeRestrictionLabels;
+      const labels: unknown = p?.excludeLabels;
       if (labels !== undefined && (!Array.isArray(labels) || labels.some((l) => typeof l !== 'string' || l.trim() === '')))
-        errors.push(`projects[${i}].excludeRestrictionLabels debe ser una lista de etiquetas no vacías.`);
+        errors.push(`projects[${i}].excludeLabels debe ser una lista de etiquetas no vacías.`);
     });
   }
 

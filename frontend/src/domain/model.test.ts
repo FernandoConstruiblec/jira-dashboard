@@ -296,3 +296,43 @@ describe('personas incluidas en las métricas', () => {
     expect(model.metricsPeople.map((p) => p.accountId)).toEqual(['fer', 'ang', 'pam', 'otro']);
   });
 });
+
+describe('etiquetas descartadas (excludeLabels)', () => {
+  const cfg = {
+    ...config,
+    projects: config.projects.map((p) => (p.key === 'SGCC' ? { ...p, excludeLabels: ['no-se-hara'] } : p)),
+  };
+  const labels = ['no-se-hara'];
+  const sub = (key: string, parentKey: string, extra = {}) => issue({ key, parentKey, level: 'subtask', ...extra });
+  const m = buildModel(
+    snapshot(
+      [
+        epic('SGCC-1', '2026-11-02', '2026-11-06'),
+        epic('SGCC-2', '2026-11-09', '2026-11-10', { labels }),
+        issue({ key: 'SGCC-10', parentKey: 'SGCC-1' }),
+        issue({ key: 'SGCC-11', parentKey: 'SGCC-1', labels }),
+        sub('SGCC-12', 'SGCC-11'), // hereda el descarte de su padre
+        issue({ key: 'SGCC-13', parentKey: 'SGCC-1' }),
+        sub('SGCC-14', 'SGCC-13', { labels }),
+        sub('SGCC-15', 'SGCC-13'),
+        issue({ key: 'SGCC-16', parentKey: 'SGCC-1' }), // todas sus subtareas descartadas: es su propia UE
+        sub('SGCC-17', 'SGCC-16', { labels }),
+        issue({ key: 'SGCC-20', parentKey: 'SGCC-2' }), // sin etiqueta, pero su épico la tiene
+        issue({ key: 'CSE-1', labels }), // el otro proyecto no configura etiquetas
+      ],
+      [],
+      {},
+      undefined,
+      cfg,
+    ),
+  );
+
+  it('quita épicos y actividades etiquetados y lo que cuelga de ellos', () => {
+    expect(m.epics.map((e) => e.key)).toEqual(['SGCC-1']);
+    expect(m.units.map((u) => u.key)).toEqual(['CSE-1', 'SGCC-10', 'SGCC-15', 'SGCC-16']);
+  });
+
+  it('cuenta cada incidencia excluida una sola vez', () => {
+    expect(m.excluded).toMatchObject({ epics: 1, issues: 5 });
+  });
+});

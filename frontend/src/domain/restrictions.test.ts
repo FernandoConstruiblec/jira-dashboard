@@ -49,10 +49,10 @@ describe('vista de restricciones', () => {
 });
 
 describe('restricciones descartadas por etiqueta', () => {
-  it('omite las etiquetadas solo en el proyecto que lo configura, sin quitar la actividad', () => {
+  it('omite las etiquetadas solo en el proyecto que lo configura, también si son actividades que bloquean', () => {
     const cfg = {
       ...config,
-      projects: config.projects.map((p) => (p.key === 'SGCC' ? { ...p, excludeRestrictionLabels: ['no-se-hara'] } : p)),
+      projects: config.projects.map((p) => (p.key === 'SGCC' ? { ...p, excludeLabels: ['no-se-hara'] } : p)),
     };
     const labels = ['No-se-hara'];
     const m = buildModel(
@@ -72,7 +72,7 @@ describe('restricciones descartadas por etiqueta', () => {
       ),
     );
     expect(m.restrictions.map((r) => r.key)).toEqual(['CSE-6', 'SGCC-21']);
-    expect(m.units.map((u) => u.key)).toContain('SGCC-30');
+    expect(m.units.map((u) => u.key)).not.toContain('SGCC-30');
   });
 });
 
