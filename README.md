@@ -68,7 +68,7 @@ Se relee en cada actualización de datos; no hace falta reiniciar.
 
 | Clave | Uso |
 |---|---|
-| `projects[]` | Clave de Jira, etiqueta, tablero (`boardId`). `excludeEpics` deja fuera épicos y todo lo que cuelga de ellos (hoy, los 9 épicos IoT del Prototipo). `excludeSprintPattern` excluye sprints por nombre (hoy, `IoT`). |
+| `projects[]` | Clave de Jira, etiqueta, tablero (`boardId`). `excludeEpics` deja fuera épicos y todo lo que cuelga de ellos (hoy, los 9 épicos IoT del Prototipo). `excludeSprintPattern` excluye sprints por nombre (hoy, `IoT`). `excludeRestrictionLabels` quita de la vista Restricciones y de sus totales las que tengan alguna de esas etiquetas (hoy, `no-se-hara` en SGCC); no afecta al conteo de actividades ni al avance. |
 | `statusMap` | **ID de estado de Jira → categoría** (`POR_HACER`, `EN_CURSO`, `EN_REVISION`, `VALIDACION_TECNICA`, `COMPLETADA`). Un estado que no esté aquí aparece como *Estado sin mapear* y genera un aviso; nunca se asigna a una categoría por defecto. |
 | `hideEmptyCategories` | Categorías que no se muestran mientras no tengan actividades. Validación técnica está aquí porque el equipo no usa ese estado. |
 | `fields` | IDs de los campos Sprint y Fecha de inicio en este sitio de Jira. |

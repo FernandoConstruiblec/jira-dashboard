@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EMPTY_FILTERS, NONE } from './filters';
 import { buildModel } from './model';
 import { daysOpen, filterRestrictions, parseRestrictionSprint, sortRestrictions, summarizeRestrictions } from './restrictions';
-import { blocks, done, epic, issue, restriction, snapshot, sprint } from './testkit';
+import { blocks, config, done, epic, issue, restriction, snapshot, sprint } from './testkit';
 
 const model = buildModel(
   snapshot(
@@ -45,6 +45,34 @@ describe('vista de restricciones', () => {
     const s = summarizeRestrictions(model.restrictions);
     expect(s).toMatchObject({ total: 3, open: 2, resolved: 1 });
     expect(s.counts.POR_HACER).toBe(2);
+  });
+});
+
+describe('restricciones descartadas por etiqueta', () => {
+  it('omite las etiquetadas solo en el proyecto que lo configura, sin quitar la actividad', () => {
+    const cfg = {
+      ...config,
+      projects: config.projects.map((p) => (p.key === 'SGCC' ? { ...p, excludeRestrictionLabels: ['no-se-hara'] } : p)),
+    };
+    const labels = ['No-se-hara'];
+    const m = buildModel(
+      snapshot(
+        [
+          issue({ key: 'SGCC-7' }),
+          restriction('SGCC-20', 'SGCC-7', { labels }),
+          restriction('SGCC-21', 'SGCC-7', { labels: ['Resp_angela'] }),
+          issue({ key: 'SGCC-30', labels, links: [blocks('SGCC-7')] }),
+          issue({ key: 'CSE-5' }),
+          restriction('CSE-6', 'CSE-5', { labels }),
+        ],
+        [],
+        {},
+        undefined,
+        cfg,
+      ),
+    );
+    expect(m.restrictions.map((r) => r.key)).toEqual(['CSE-6', 'SGCC-21']);
+    expect(m.units.map((u) => u.key)).toContain('SGCC-30');
   });
 });
 

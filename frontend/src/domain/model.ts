@@ -330,7 +330,13 @@ export function buildModel(snapshot: Snapshot): Model {
 
   // --- Restricciones --------------------------------------------------------
   // No pasan por el filtro de personas: son externas y se muestran todas.
+  // Salvo las que llevan una etiqueta descartada en su proyecto (p. ej. «no-se-hara»).
   const restrictions: Restriction[] = [];
+  const discardedLabels = new Map(
+    config.projects.map((p) => [p.key, new Set((p.excludeRestrictionLabels ?? []).map((l) => l.toLowerCase()))]),
+  );
+  const isDiscarded = (issue: SnapshotIssue) =>
+    (issue.labels ?? []).some((l) => discardedLabels.get(issue.projectKey)?.has(l.toLowerCase()));
   const restrictedItem = (key: string, via: RestrictedItem['via']): RestrictedItem => {
     const target = issueByKey.get(key);
     if (!target) {
@@ -353,6 +359,7 @@ export function buildModel(snapshot: Snapshot): Model {
     if (issue.level === 'epic') continue;
     const byType = isRestriction(issue);
     if (!byType && !(issue.links ?? []).some(isBlocksOutward)) continue;
+    if (isDiscarded(issue)) continue;
     // Una actividad que bloquea no restringe a su padre: solo a lo que vincula.
     const parent = byType && issue.level === 'subtask' && issue.parentKey ? issueByKey.get(issue.parentKey) : undefined;
     const restricts: RestrictedItem[] = [];

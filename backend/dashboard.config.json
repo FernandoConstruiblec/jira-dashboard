@@ -3,7 +3,10 @@
     {
       "key": "SGCC",
       "label": "SGCC",
-      "boardId": 167
+      "boardId": 167,
+      "excludeRestrictionLabels": [
+        "no-se-hara"
+      ]
     },
     {
       "key": "CSE",

@@ -94,7 +94,10 @@ export function ConfigView({ model }: { model: Model }) {
                 </div>
                 <div className="text-xs text-ink-2">
                   {p.excludeEpics?.length ? `Épicos excluidos: ${p.excludeEpics.join(', ')}. ` : 'Sin épicos excluidos. '}
-                  {p.excludeSprintPattern ? `Sprints excluidos: los que contienen «${p.excludeSprintPattern}».` : ''}
+                  {p.excludeSprintPattern ? `Sprints excluidos: los que contienen «${p.excludeSprintPattern}». ` : ''}
+                  {p.excludeRestrictionLabels?.length
+                    ? `Restricciones excluidas: las que tienen la etiqueta ${p.excludeRestrictionLabels.map((l) => `«${l}»`).join(' o ')}.`
+                    : ''}
                 </div>
               </li>
             ))}
