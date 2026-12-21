@@ -5,7 +5,7 @@ export const NONE = 'none';
 export const UNASSIGNED = 'unassigned';
 
 export interface Filters {
-  /** Clave de proyecto; null = ambos (vista consolidada). */
+  /** Clave de proyecto; null = todos (vista consolidada). */
   project: string | null;
   /** accountId, 'unassigned', null = todos. */
   person: string | null;

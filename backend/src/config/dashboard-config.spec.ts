@@ -5,7 +5,7 @@ import { ConfigError, loadConfig, validateConfig } from './dashboard-config';
 describe('configuración', () => {
   it('la configuración versionada es válida', () => {
     const cfg = loadConfig(join(__dirname, '../../dashboard.config.json'));
-    expect(cfg.projects.map((p) => p.key)).toEqual(['SGCC', 'CSE']);
+    expect(cfg.projects.map((p) => p.key)).toEqual(['SGCC', 'CSE', 'SGP']);
   });
 
   it('rechaza categorías desconocidas en el mapeo de estados', () => {

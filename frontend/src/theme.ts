@@ -13,6 +13,7 @@ export const CATEGORY_COLOR: Record<AnyCategory, string> = {
 const PROJECT_COLORS: Record<string, string> = {
   SGCC: 'var(--proj-kms)',
   CSE: 'var(--proj-prototipo)',
+  SGP: 'var(--proj-sgp)',
 };
 
 export function projectColor(key: string): string {

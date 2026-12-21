@@ -1,11 +1,11 @@
-# Dashboard de seguimiento: SGCC y Prototipo (CSE)
+# Dashboard de seguimiento: SGCC, Prototipo (CSE) y SGP
 
-Consulta los dos proyectos de Jira por API REST y muestra el avance del equipo en cinco vistas:
+Consulta tres proyectos de Jira por API REST (SGCC, Prototipo y Sistema de Gestión de Propiedades) y muestra el avance del equipo en cinco vistas:
 
 | Vista | Qué muestra |
 |---|---|
-| **Avance global** | Consolidado de ambos proyectos, con pestañas para ver solo SGCC o solo Prototipo. Avance del SGCC ponderado por duración de épicos frente al avance esperado a la fecha según el calendario de esos épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
-| **Sprints** | Sprints de ambos proyectos: comprometidas, arrastradas, agregadas y retiradas; estados al cierre; avance y cumplimiento del compromiso; detalle por sprint. En la vista de ambos proyectos, *Sprints combinados* suma un sprint elegido de cada proyecto. |
+| **Avance global** | Consolidado de los proyectos, con un filtro para ver uno solo. Avance del SGCC ponderado por duración de épicos frente al avance esperado a la fecha según el calendario de esos épicos, % de actividades completadas, distribución por estado, comparación entre proyectos, resumen por proyecto y tabla de épicos. |
+| **Sprints** | Sprints de todos los proyectos: comprometidas, arrastradas, agregadas y retiradas; estados al cierre; avance y cumplimiento del compromiso; detalle por sprint. En la vista de todos los proyectos, *Sprints combinados* suma un sprint elegido de cada proyecto. |
 | **Personas** | Carga y avance por responsable (Assignee), separados por proyecto, con la fila *Sin asignar*. Con *Ver: Sprints elegidos*, las mismas estadísticas y las actividades de cada persona sumando un sprint elegido de cada proyecto, con el estado al cierre. |
 | **Restricciones** | Impedimentos externos registrados en Jira (tipo *Restricciones*): abiertas y resueltas, a qué historia o tarea bloquean, épico, responsable, días abierta y vencimiento. Respeta los filtros de proyecto, estado y épico. |
 | **Configuración** | Mapeo de estados, alcance, personas que cuentan en las métricas, tipos de restricción, avisos de calidad de datos y épicos sin duración. |
@@ -56,7 +56,7 @@ npm run dev:api              # API en http://localhost:3100/api
 npm run dev:web              # dashboard en http://localhost:5174 (redirige /api a la API)
 ```
 
-El token se crea en <https://id.atlassian.com/manage-profile/security/api-tokens>. Conviene usar una cuenta de servicio con permiso de lectura sobre CSE y SGCC.
+El token se crea en <https://id.atlassian.com/manage-profile/security/api-tokens>. Conviene usar una cuenta de servicio con permiso de lectura sobre CSE, SGCC y SGP.
 
 ### Sin conexión a Jira
 
@@ -73,7 +73,7 @@ Se relee en cada actualización de datos; no hace falta reiniciar.
 | `hideEmptyCategories` | Categorías que no se muestran mientras no tengan actividades. Validación técnica está aquí porque el equipo no usa ese estado. |
 | `fields` | IDs de los campos Sprint y Fecha de inicio en este sitio de Jira. |
 | `duration` | `businessDays` (lunes a viernes) o `calendarDays`, y los feriados a descontar como `{ "date": "AAAA-MM-DD", "name": "…" }`. Ya incluye los feriados nacionales de Ecuador 2026 y 2027 en la fecha en que se descansan (con traslados), más los días decretados (2-ene-2026 y 20-nov-2026). Fuente: calendario del Viceministerio de Turismo. Hay que agregar cada año los días que el Ejecutivo decrete. |
-| `people[]` | Equipo: `accountId`, nombre, rol, `focus` (personas destacadas en la vista por persona) e `includeInMetrics` (sus actividades entran en los cálculos). Hoy lo tienen Fernando Nagua y Angel Pastaz; Pamela Calo (Scrum Master) no. |
+| `people[]` | Equipo: `accountId`, nombre, rol, `focus` (personas destacadas en la vista por persona) e `includeInMetrics` (sus actividades entran en los cálculos). Hoy lo tienen Fernando Nagua, Angel Pastaz y Juan Mateo Quisilema (que trabaja sobre todo en SGP); Pamela Calo (Scrum Master) no. |
 | `includeUnassigned` | Si las actividades sin responsable entran en los cálculos (hoy, `true`). Solo aplica cuando alguna persona tiene `includeInMetrics`. |
 | `restrictionIssueTypes` | Tipos de incidencia que son restricciones externas (hoy, `Restricciones` y `Restricción`; sin distinguir mayúsculas ni tildes). No son actividades y se listan en la vista Restricciones. |
 

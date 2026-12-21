@@ -142,7 +142,7 @@ export function GlobalView({ model }: { model: Model }) {
   const projects = projectRows(model, filters);
   const epics = epicRows(model, filters);
   const categories = visibleCategories([o.counts], model.config);
-  const scopeLabel = filters.project ? model.projects.find((p) => p.key === filters.project)?.label : 'ambos proyectos';
+  const scopeLabel = filters.project ? model.projects.find((p) => p.key === filters.project)?.label : 'todos los proyectos';
   const durationUnit = model.config.duration.mode === 'businessDays' ? 'días hábiles' : 'días';
   const w = o.weighted;
 
@@ -268,7 +268,7 @@ export function GlobalView({ model }: { model: Model }) {
         </Card>
         {SHOW_WEIGHTED_COLS ? (
           <Card
-            title={filters.project ? `Avance de ${scopeLabel}` : 'SGCC frente a Prototipo'}
+            title={filters.project ? `Avance de ${scopeLabel}` : 'Comparación entre proyectos'}
             subtitle="Avance ponderado y porcentaje de actividades completadas por proyecto."
           >
             <GroupedBars

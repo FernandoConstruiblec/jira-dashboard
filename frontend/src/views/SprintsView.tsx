@@ -26,7 +26,7 @@ export const JOIN_LABEL: Record<SprintUnit['join'], string> = {
   agregada: 'Agregada después del inicio',
 };
 
-/** Con ambos proyectos se antepone el proyecto, salvo que el nombre del sprint ya lo lleve (p. ej. "SGCC Sprint 3"). */
+/** Con todos los proyectos se antepone el proyecto, salvo que el nombre del sprint ya lo lleve (p. ej. "SGCC Sprint 3"). */
 const sprintLabel = (s: SprintInfo, both: boolean) =>
   both && !s.name.toLowerCase().startsWith(s.projectLabel.toLowerCase()) ? `${s.projectLabel} · ${s.name}` : s.name;
 
@@ -127,7 +127,7 @@ export function SprintsView({ model }: { model: Model }) {
           )}
         </Card>
         <Card
-          title={both ? 'Cumplimiento por sprint: SGCC frente a Prototipo' : 'Cumplimiento por sprint'}
+          title={both ? 'Cumplimiento por sprint por proyecto' : 'Cumplimiento por sprint'}
           subtitle="Avance = completadas / alcance del sprint. El color identifica el proyecto."
           actions={moreToggle}
         >
@@ -227,7 +227,7 @@ export function SprintsView({ model }: { model: Model }) {
   );
 }
 
-/** Estadísticas de ambos proyectos sumadas, eligiendo un sprint de cada uno. */
+/** Estadísticas de todos los proyectos sumadas, eligiendo un sprint de cada uno. */
 function CombinedSprints({ model, metrics }: { model: Model; metrics: SprintMetrics[] }) {
   const picker = useCombinedSprints(model);
   const parts = picker.choices.flatMap(({ sprint }) => metrics.filter((m) => m.sprint.id === sprint?.id));

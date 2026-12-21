@@ -67,7 +67,7 @@ export function FilterBar({
               update(patch);
             }}
           >
-            <option value="">Ambos proyectos</option>
+            <option value="">Todos los proyectos</option>
             {model.projects.map((p) => (
               <option key={p.key} value={p.key}>
                 {p.label === p.key ? p.label : `${p.label} (${p.key})`}

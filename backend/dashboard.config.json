@@ -24,6 +24,11 @@
         "CSE-396"
       ],
       "excludeSprintPattern": "IoT"
+    },
+    {
+      "key": "SGP",
+      "label": "SGP",
+      "boardId": 200
     }
   ],
   "statusMap": {
@@ -157,6 +162,13 @@
     {
       "accountId": "712020:15d0f253-65ca-4f63-a8d1-146fdce493fa",
       "name": "Angel Pastaz",
+      "role": "Desarrollador",
+      "focus": true,
+      "includeInMetrics": true
+    },
+    {
+      "accountId": "712020:b634e49f-994e-480c-883c-0f06682e0e55",
+      "name": "Juan Mateo Quisilema",
       "role": "Desarrollador",
       "focus": true,
       "includeInMetrics": true

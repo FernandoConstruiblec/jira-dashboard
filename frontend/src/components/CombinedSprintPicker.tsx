@@ -38,7 +38,7 @@ export function useCombinedSprints(model: Model) {
 
 export function CombinedSprintPicker({ model, choices, choose }: { model: Model } & ReturnType<typeof useCombinedSprints>) {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {choices.map(({ project, sprint }) => (
         <label key={project.key} className="flex min-w-0 flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-muted">
           <span className="flex items-center gap-1.5">

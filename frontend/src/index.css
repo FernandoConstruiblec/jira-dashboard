@@ -33,6 +33,7 @@
 
   --proj-kms: #eda100;
   --proj-prototipo: #008300;
+  --proj-sgp: #c4368f;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -60,6 +61,7 @@
 
     --proj-kms: #c98500;
     --proj-prototipo: #008300;
+    --proj-sgp: #e05aae;
   }
 }
 
@@ -87,6 +89,7 @@
 
   --proj-kms: #c98500;
   --proj-prototipo: #008300;
+  --proj-sgp: #e05aae;
 }
 
 html,
