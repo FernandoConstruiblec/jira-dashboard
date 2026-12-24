@@ -258,6 +258,32 @@ describe('restricciones', () => {
   });
 });
 
+describe('restricciones por título', () => {
+  const sub = (key: string, summary: string, extra = {}) =>
+    issue({ key, summary, level: 'subtask', typeName: 'Subtask', parentKey: 'SGCC-7', ...extra });
+  const model = buildModel(
+    snapshot([
+      issue({ key: 'SGCC-7' }),
+      sub('SGCC-20', '🔒 Restricción · Pedir el logo al PO', { labels: ['restriccion', 'Resp_angela'] }),
+      sub('SGCC-21', 'RESTRICCION: acceso a Auth0'),
+      sub('SGCC-22', 'Restricciones del Sprint 1'),
+      sub('SGCC-23', 'Enviar tarifa y restricción a las OTAs'),
+    ]),
+  );
+
+  it('reconoce el singular al inicio, con emoji o sin tilde, y no lo cuenta como actividad', () => {
+    expect(model.restrictions.map((r) => [r.key, r.kind, r.restricts[0].key])).toEqual([
+      ['SGCC-20', 'tipo', 'SGCC-7'],
+      ['SGCC-21', 'tipo', 'SGCC-7'],
+    ]);
+    expect(model.units.map((u) => u.key)).toEqual(['SGCC-22', 'SGCC-23']);
+  });
+
+  it('no toma la etiqueta «restriccion» como encargado', () => {
+    expect(model.restrictions[0].labels).toEqual(['Resp_angela']);
+  });
+});
+
 describe('personas incluidas en las métricas', () => {
   const issues = [
     epic('SGCC-1', '2026-10-29', '2026-11-06'),

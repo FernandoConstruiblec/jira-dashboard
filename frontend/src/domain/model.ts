@@ -16,7 +16,7 @@ import { durationDays } from './dates';
  * - Una historia/tarea/error con subtareas aporta sus subtareas (el padre no cuenta).
  * - Una historia/tarea/error sin subtareas es su propia UE.
  * - Los épicos nunca son UE.
- * - Las restricciones (`restrictionIssueTypes`) nunca son UE ni cuentan como subtareas.
+ * - Las restricciones (por tipo o por título, ver `Restriction`) nunca son UE ni cuentan como subtareas.
  * - Con personas en includeInMetrics, solo las UE de esas personas (y sin asignar, con
  *   includeUnassigned) entran al modelo.
  */
@@ -94,13 +94,14 @@ export interface RestrictedItem {
 
 /**
  * Restricción: impedimento registrado en Jira con un tipo de
- * `restrictionIssueTypes` (no es una UE ni cuenta en el avance de nadie), o
+ * `restrictionIssueTypes` o con un título que empieza por «Restricción»
+ * (no es una UE ni cuenta en el avance de nadie), o
  * una actividad del equipo (p. ej. una HU) que bloquea a otras con el vínculo
  * "bloquea" (sigue contando como UE en su propio avance).
  */
 export interface Restriction {
   key: string;
-  /** 'tipo': incidencia de tipo restricción. 'bloqueo': actividad que bloquea a otras. */
+  /** 'tipo': restricción por tipo de incidencia o por título. 'bloqueo': actividad que bloquea a otras. */
   kind: 'tipo' | 'bloqueo';
   typeName: string;
   summary: string;
@@ -200,6 +201,12 @@ export function normalizeName(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 }
 
+/**
+ * Título que empieza por «Restricción» (p. ej. "🔒 Restricción · …"), para proyectos sin
+ * ese tipo de incidencia. El plural no vale: en SGCC son tareas que agrupan restricciones.
+ */
+const isRestrictionTitle = (summary: string) => /^[^a-z0-9]*restriccion\b/.test(normalizeName(summary));
+
 /** Vínculo saliente de tipo "Blocks" ("esta incidencia bloquea a…"). */
 function isBlocksOutward(link: IssueLinkRef): boolean {
   if (link.direction !== 'outward') return false;
@@ -224,9 +231,10 @@ export function buildModel(snapshot: Snapshot): Model {
     sprints.push({ ...s, projectLabel: projectLabel.get(s.projectKey)! });
   }
 
-  // --- Restricciones (tipos configurados) -----------------------------------
+  // --- Restricciones (tipos configurados o título) -----------------------------------
   const restrictionTypes = new Set((config.restrictionIssueTypes ?? []).map(normalizeName));
-  const isRestriction = (i: SnapshotIssue) => i.level !== 'epic' && restrictionTypes.has(normalizeName(i.typeName));
+  const isRestriction = (i: SnapshotIssue) =>
+    i.level !== 'epic' && (restrictionTypes.has(normalizeName(i.typeName)) || isRestrictionTitle(i.summary));
 
   // --- Etiquetas descartadas (p. ej. «no-se-hara») ---------------------------
   const discardedLabels = new Map(
@@ -406,7 +414,8 @@ export function buildModel(snapshot: Snapshot): Model {
       assignee: issue.assignee,
       created: Date.parse(issue.created),
       statusCategoryChanged: ts(issue.statusCategoryChanged),
-      labels: issue.labels ?? [],
+      // La etiqueta «restriccion» solo marca la incidencia; no dice quién la levanta.
+      labels: (issue.labels ?? []).filter((l) => normalizeName(l) !== 'restriccion'),
       dueDate: issue.dueDate,
       restricts,
       epicKey,
