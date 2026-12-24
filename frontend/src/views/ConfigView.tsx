@@ -153,8 +153,8 @@ export function ConfigView({ model }: { model: Model }) {
             <dd>
               {cfg.restrictionIssueTypes?.length ? (
                 <>
-                  Tipos {cfg.restrictionIssueTypes.map((t) => `«${t}»`).join(', ')}: no son actividades del equipo y se
-                  listan en la vista Restricciones ({fmtInt(model.restrictions.length)} registradas).
+                  Tipos {cfg.restrictionIssueTypes.map((t) => `«${t}»`).join(', ')} o título que empieza por «Restricción»: no son
+                  actividades del equipo y se listan en la vista Restricciones ({fmtInt(model.restrictions.length)} registradas).
                 </>
               ) : (
                 <Badge tone="warn">Sin tipos configurados</Badge>

@@ -29,7 +29,8 @@ function StatusTag({ name, category }: { name: string; category: UnitCategory })
 
 /**
  * Restricciones, en dos grupos que no se mezclan:
- * - por actividades externas: incidencias de tipo «Restricción» (no son UE);
+ * - por actividades externas: incidencias de tipo «Restricción» o cuyo título
+ *   empieza por «Restricción» (no son UE);
  * - por secuencia de actividades: HU/tareas que bloquean a otras con «bloquea»
  *   (siguen contando en el avance como cualquier actividad).
  */
@@ -83,7 +84,8 @@ export function RestrictionsView({ model }: { model: Model }) {
               <li>
                 <strong className="text-ink">{KIND_LABEL.tipo}:</strong> en la historia o tarea bloqueada, crea una subtarea de
                 tipo <strong className="text-ink">«{types[0] ?? 'Restricciones'}»</strong> describiendo qué se espera y de
-                quién. Indica con una etiqueta quién debe levantarla.
+                quién. Si el proyecto no tiene ese tipo, usa una subtarea normal cuyo título empiece por{' '}
+                <strong className="text-ink">«Restricción»</strong>. Indica con una etiqueta quién debe levantarla.
               </li>
               <li>
                 <strong className="text-ink">{KIND_LABEL.bloqueo}:</strong> vincula la HU o tarea que debe terminarse primero con
@@ -126,7 +128,7 @@ export function RestrictionsView({ model }: { model: Model }) {
             list={external}
             label={label}
             today={today}
-            subtitle={`Impedimentos ajenos al equipo, registrados en Jira como ${types.map((t) => `«${t}»`).join(' o ') || 'restricciones'}. No cuentan en el avance, en los sprints ni en la carga de las personas.`}
+            subtitle={`Impedimentos ajenos al equipo, registrados en Jira como ${types.map((t) => `«${t}»`).join(' o ') || 'restricciones'} o con un título que empieza por «Restricción». No cuentan en el avance, en los sprints ni en la carga de las personas.`}
           />
           {external.some((r) => r.restricts.length === 0) && (
             <Notice tone="warn">
